@@ -25,3 +25,4 @@ Thumbs.db
 # Frontend build & dependencies
 node_modules/
 web/dist/
+*.mov

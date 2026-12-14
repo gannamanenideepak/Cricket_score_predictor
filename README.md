@@ -11,6 +11,12 @@ An AI-powered cricket match forecaster and live scoreboard web application built
 
 ---
 
+## 🎥 Live 3D Voxel Stadium Demo
+
+![3D Uppal Stadium Demo](assets/stadium-demo.gif)
+
+---
+
 ## 🌟 Key Features & Cricket References
 
 - 🏟️ **Broadcast LED Scoreboard**: Live match tracker displaying Current Run Rate (CRR), wickets remaining, overs bowled, and striker vs non-striker scores.
