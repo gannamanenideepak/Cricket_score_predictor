@@ -1,134 +1,122 @@
-# Cricket Score Predictor 🏏
+# Crease Master // Cricket Score Predictor 🏏
 
-A Machine Learning project that predicts cricket match scores using Random Forest Regression algorithm.
+[![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://share.streamlit.io/)
+[![Python 3.9+](https://img.shields.io/badge/Python-3.9+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Scikit-Learn](https://img.shields.io/badge/scikit--learn-F7931E?logo=scikit-learn&logoColor=white)](https://scikit-learn.org/)
+[![Plotly](https://img.shields.io/badge/Plotly-3F4F75?logo=plotly&logoColor=white)](https://plotly.com/)
 
-## 📊 Project Overview
-
-This project uses historical IPL match data to predict the final score of a cricket match based on the current match state. The model achieves **67.34% R-squared score** and **65.27% accuracy** within ±10 runs.
-
-## 🎯 Features Used
-
-1. **runs** - Current total runs scored
-2. **wickets** - Current wickets fallen
-3. **overs** - Current overs bowled
-4. **striker** - Striker's individual runs
-5. **non-striker** - Non-striker's individual runs
-
-## 📈 Model Performance
-
-- **R-squared Score**: 67.34%
-- **Custom Accuracy (±10 runs)**: 65.27%
-- **Custom Accuracy (±20 runs)**: 83.70%
-
-## 🚀 How to Run
-
-### Option 1: Google Colab (Recommended) 🌐
-
-1. Go to [Google Colab](https://colab.research.google.com/)
-2. Click **Upload** → Upload `Cricket_Score_Predictor.ipynb`
-3. Upload `ipl.csv` file (click 📁 folder icon → Upload)
-4. Run all cells: **Runtime** → **Run all** (or press `Shift + Enter` in each cell)
-5. Done! 🎉
-
-### Option 2: Python Script 💻
-
-```bash
-# Install dependencies
-pip install pandas scikit-learn numpy matplotlib seaborn
-
-# Run the model
-python3 cricket_predictor.py
-
-# Make a custom prediction
-python3 cricket_predictor.py --predict 100 0 13 50 50
-```
-
-### Option 3: Local Jupyter Notebook 📓
-
-```bash
-# Install Jupyter
-pip install jupyter
-
-# Launch Jupyter
-jupyter notebook
-
-# Open Cricket_Score_Predictor.ipynb
-```
-
-## 📁 Project Files
-
-### Main Files
-- `Cricket_Score_Predictor.ipynb` - Jupyter notebook for Google Colab
-- `cricket_predictor.py` - Python script for local execution
-- `README.md` - This file
-
-### Datasets
-- `ipl.csv` - IPL matches dataset (76,014 records) ⭐
-- `odi.csv` - ODI matches dataset (22,658 records)
-- `t20.csv` - T20 matches dataset (19,968 records)
-
-## 💡 Example Predictions
-
-| Match State | Current Score | Wickets | Overs | Predicted Score |
-|-------------|---------------|---------|-------|----------------|
-| Good start | 100 runs | 0 | 13 | 176.4 runs |
-| Moderate | 60 runs | 3 | 10 | 149.8 runs |
-| Slow start | 40 runs | 5 | 8 | 78.8 runs |
-| Great position | 150 runs | 1 | 15 | 214.0 runs |
-
-## 🔧 Customize Predictions
-
-In the notebook, edit **Step 10** to change these values:
-```python
-custom_runs = 120       # Current runs
-custom_wickets = 2      # Current wickets
-custom_overs = 12       # Current overs
-custom_striker = 60     # Striker's runs
-custom_non_striker = 50 # Non-striker's runs
-```
-
-## 📚 How the Model Works
-
-1. **Data Loading**: Loads ball-by-ball IPL match data
-2. **Feature Extraction**: Extracts 5 key features
-3. **Data Splitting**: 75% training, 25% testing
-4. **Feature Scaling**: Normalizes features using StandardScaler
-5. **Model Training**: Trains Random Forest Regression (100 trees)
-6. **Evaluation**: Calculates R² score and custom accuracy
-7. **Prediction**: Predicts final score based on current match state
-
-## 🎓 Key Insights
-
-- Random Forest outperforms Linear Regression for this problem
-- Current runs and wickets are the strongest predictors
-- Model performs well despite cricket's inherent unpredictability
-- Custom accuracy metric is more intuitive than R² for cricket fans
-
-## 🔮 Future Improvements
-
-- Add more features (venue, team strength, player form)
-- Try deep learning models (LSTM/RNN for sequential data)
-- Include real-time match updates
-- Build a web interface for live predictions
-
-## 📝 Requirements
-
-```
-pandas>=2.0.0
-scikit-learn>=1.0.0
-numpy>=1.20.0
-matplotlib>=3.0.0
-seaborn>=0.11.0
-```
-
-## 🤝 Contributing
-
-Feel free to fork this project and make improvements!
-
-## 📄 License
-
-This project is open source and available for educational purposes.
+An AI-powered cricket match forecaster and live scoreboard web application built with **Streamlit** and **Scikit-Learn Random Forest Regressor**. Trained on over **115,000+ real delivery points** across IPL, T20 International, and ODI matches.
 
 ---
 
-**🎉 Happy Predicting!** 🏏
+## 🌟 Key Features & Cricket References
+
+- 🏟️ **Broadcast LED Scoreboard**: Live match tracker displaying Current Run Rate (CRR), wickets remaining, overs bowled, and striker vs non-striker scores.
+- ⚡ **Cricket Match Phases**: Dynamic situational analysis for:
+  - **Powerplay** (Mandatory field restrictions & boundary maximization)
+  - **Middle Overs** (Spin choke, strike rotation & partnership building)
+  - **Death / Slog Overs** (Yorkers vs maximums in the final assault)
+- 🎙️ **Iconic On-Air Commentary**: Dynamic match commentary in the legendary voices of **Ravi Shastri**, **Harsha Bhogle**, **Danny Morrison**, **Ian Bishop**, and **Tony Greig**.
+- 📈 **Interactive Innings Trajectory**: Interactive Plotly graph comparing the actual match pace, ML projected finish curve with death-overs surge, and format par score benchmark.
+- ⚡ **Quick Match Presets**: One-click instant setups for classic match scenarios:
+  - *Powerplay Carnage (CSK 72/0 in 5.4 ov)*
+  - *Steady Anchor (RCB 114/2 in 12.3 ov)*
+  - *Death Overs Blitz (MI 158/3 in 16.2 ov)*
+  - *Top-Order Collapse (DC 38/4 in 6.4 ov)*
+  - *World Cup Final Build-up (IND 140/2 in 26.0 ov)*
+- 🏏 **Multi-Format Support**:
+  - **IPL (Indian Premier League)** (20 Overs)
+  - **T20 International (T20I)** (20 Overs)
+  - **ODI (One Day International)** (50 Overs)
+
+---
+
+## 📊 Model Performance
+
+| Format | Dataset Size | R² Score | ±10 Runs Accuracy | ±20 Runs Accuracy | Mean Absolute Error |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **IPL** | 76,014 deliveries | **66.29%** | **60.38%** | **82.50%** | ~11.4 runs |
+| **T20I** | 19,967 deliveries | **76.69%** | **67.59%** | **84.88%** | ~10.3 runs |
+| **ODI** | 22,656 deliveries | **88.87%** | **73.99%** | **85.79%** | ~9.8 runs |
+
+### Features Used in Prediction:
+1. `runs` — Current runs scored
+2. `wickets` — Current wickets fallen (0 to 10)
+3. `overs` — Overs completed (e.g. 14.3)
+4. `striker` — Individual runs by batsman on strike
+5. `non-striker` — Individual runs by partner
+
+---
+
+## 🚀 How to Run Locally
+
+```bash
+# 1. Clone repository
+git clone https://github.com/gannamaneni/Cricket_score_predictor.git
+cd Cricket_score_predictor
+
+# 2. Install dependencies
+pip install -r requirements.txt
+
+# 3. Launch Streamlit Web UI
+streamlit run app.py
+```
+Open `http://localhost:8501` in your browser!
+
+---
+
+## 🌐 Deployment Instructions
+
+Detailed step-by-step instructions for all cloud platforms are available in [**`DEPLOYMENT.md`**](DEPLOYMENT.md).
+
+### 1. Streamlit Community Cloud (1-Click & Free):
+1. Push your repository to GitHub.
+2. Sign in to [share.streamlit.io](https://share.streamlit.io).
+3. Select your repository `gannamanenideepak/Cricket_score_predictor`.
+4. Set Main file path to `app.py`.
+5. Click **Deploy**!
+
+### 2. Docker:
+```bash
+docker build -t cricket-score-predictor .
+docker run -p 8501:8501 cricket-score-predictor
+```
+Or simply run:
+```bash
+docker compose up -d
+```
+
+### 3. Render / Railway:
+Pre-configured with `Procfile`:
+```
+web: streamlit run app.py --server.port=$PORT --server.address=0.0.0.0
+```
+
+---
+
+## 📁 Repository Structure
+
+```
+├── app.py                      # Streamlit UI & Interactive Visuals
+├── model_engine.py             # Prediction Engine, Phase Classifier & Analytics
+├── cricket_predictor.py        # CLI Execution Script
+├── requirements.txt            # Python Dependencies
+├── DEPLOYMENT.md               # Cloud Deployment Guide
+├── Dockerfile                  # Container build instructions
+├── docker-compose.yml          # Container orchestration
+├── Procfile                    # Cloud process definition
+├── .streamlit/
+│   └── config.toml             # Custom Cricket Stadium Dark Theme
+├── models/                     # Serialized pre-trained models
+│   ├── ipl_model.joblib
+│   ├── t20_model.joblib
+│   └── odi_model.joblib
+├── ipl.csv                     # IPL Dataset (76,014 records)
+├── t20.csv                     # T20I Dataset (19,967 records)
+└── odi.csv                     # ODI Dataset (22,656 records)
+```
+
+---
+
+## 🏏 Developed with Passion
+Built for cricket fans, fantasy analysts, and data science enthusiasts!

@@ -1,0 +1,11 @@
+version: '3.8'
+
+services:
+  cricket-score-predictor:
+    build: .
+    container_name: cricket-score-predictor
+    ports:
+      - "8501:8501"
+    restart: unless-stopped
+    environment:
+      - PYTHONUNBUFFERED=1

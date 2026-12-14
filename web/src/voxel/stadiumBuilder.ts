@@ -1,0 +1,1164 @@
+import * as THREE from "three";
+import { VoxelTexturePack } from "./textures";
+
+export interface ScoreboardState {
+  total: number;
+  wickets: number;
+  overs: string;
+  predicted: number | null;
+}
+
+export interface StumpSet {
+  group: THREE.Group;
+  pieces: Array<{
+    mesh: THREE.Mesh;
+    initPos: THREE.Vector3;
+    vel: THREE.Vector3;
+    rotVel: THREE.Vector3;
+  }>;
+}
+
+export interface StadiumBuild {
+  root: THREE.Group;
+  battingDugout: THREE.Group;
+  bowlingDugout: THREE.Group;
+  leftStumps: StumpSet;
+  rightStumps: StumpSet;
+  updateScoreboard: (state: ScoreboardState) => void;
+  updateCrowd: (time: number, excitement: number) => void;
+  updateAtmosphere: (time: number, isNight: boolean) => void;
+  resetStumps: () => void;
+  scatterLeftStumps: () => void;
+  stepStumpPhysics: (dt: number) => void;
+}
+
+const SEAT_ORANGE = [0xff5a00, 0xea580c, 0xc2410c, 0xfb923c];
+const SKIN_TONES = [0xf1c27d, 0xe2a87e, 0xc68642, 0x8d5524];
+
+function createStumpSet(
+  x: number,
+  oakMat: THREE.Material,
+  whiteMat: THREE.Material
+): StumpSet {
+  const group = new THREE.Group();
+  group.position.set(x, 0, 0);
+
+  const pieces: StumpSet["pieces"] = [];
+  const stumpGeo = new THREE.BoxGeometry(0.14, 1.15, 0.14);
+  const bailGeo = new THREE.BoxGeometry(0.1, 0.1, 0.36);
+
+  [-0.36, 0, 0.36].forEach((zOff) => {
+    const m = new THREE.Mesh(stumpGeo, oakMat);
+    m.position.set(0, 0.58, zOff);
+    m.castShadow = true;
+    group.add(m);
+    pieces.push({
+      mesh: m,
+      initPos: m.position.clone(),
+      vel: new THREE.Vector3(),
+      rotVel: new THREE.Vector3(),
+    });
+  });
+
+  [-0.18, 0.18].forEach((zOff) => {
+    const b = new THREE.Mesh(bailGeo, whiteMat);
+    b.position.set(0, 1.2, zOff);
+    b.castShadow = true;
+    group.add(b);
+    pieces.push({
+      mesh: b,
+      initPos: b.position.clone(),
+      vel: new THREE.Vector3(),
+      rotVel: new THREE.Vector3(),
+    });
+  });
+
+  return { group, pieces };
+}
+
+export function buildVoxelStadium(
+  textures: VoxelTexturePack,
+  isMobile = false
+): StadiumBuild {
+  const root = new THREE.Group();
+
+  // Materials
+  const grassMat = new THREE.MeshLambertMaterial({ map: textures.grass });
+  const limeMat = new THREE.MeshLambertMaterial({ map: textures.limeWool });
+  const sandMat = new THREE.MeshLambertMaterial({ map: textures.sandstone });
+  const whiteMat = new THREE.MeshLambertMaterial({ map: textures.whiteWool });
+  const oakMat = new THREE.MeshLambertMaterial({ map: textures.oakPlanks });
+  const concreteLightMat = new THREE.MeshLambertMaterial({ map: textures.concreteLight });
+  const concreteDarkMat = new THREE.MeshLambertMaterial({ map: textures.concreteDark });
+  const darkGlassMat = new THREE.MeshLambertMaterial({ map: textures.darkGlass });
+  const charcoalMat = new THREE.MeshLambertMaterial({ map: textures.charcoalFrame });
+  const orangeAccentMat = new THREE.MeshLambertMaterial({ map: textures.orangeAccent });
+  const creamCanopyMat = new THREE.MeshLambertMaterial({
+    map: textures.creamCanopy,
+    side: THREE.DoubleSide,
+  });
+  const beigeCanopyMat = new THREE.MeshLambertMaterial({
+    map: textures.beigeCanopy,
+    side: THREE.DoubleSide,
+  });
+  const steelMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
+  const steelLatticeMat = new THREE.MeshLambertMaterial({
+    map: textures.steelLattice,
+    transparent: true,
+    alphaTest: 0.35,
+    side: THREE.DoubleSide,
+  });
+  const metalRailingMat = new THREE.MeshLambertMaterial({
+    map: textures.metalRailing,
+    transparent: true,
+    alphaTest: 0.4,
+    side: THREE.DoubleSide,
+  });
+  const lampMat = new THREE.MeshBasicMaterial({ map: textures.whiteLamp });
+
+  const makeInstanced = (
+    geo: THREE.BufferGeometry,
+    mat: THREE.Material,
+    coords: Array<[number, number, number]>,
+    receiveShadow = true,
+    castShadow = false
+  ) => {
+    const im = new THREE.InstancedMesh(geo, mat, coords.length);
+    im.receiveShadow = receiveShadow;
+    im.castShadow = castShadow;
+    const dummy = new THREE.Object3D();
+    coords.forEach(([x, y, z], i) => {
+      dummy.position.set(x, y, z);
+      dummy.updateMatrix();
+      im.setMatrixAt(i, dummy.matrix);
+    });
+    im.instanceMatrix.needsUpdate = true;
+    return im;
+  };
+
+  // 1. OVAL FIELD + THIN FLAT DECAL BOUNDARY LINE & 30-YARD CIRCLE
+  const unitGeo = new THREE.BoxGeometry(1, 1, 1);
+  const grassPositions: Array<[number, number, number]> = [];
+  const limePositions: Array<[number, number, number]> = [];
+
+  const RX = 42;
+  const RZ = 30;
+  for (let x = -RX; x <= RX; x++) {
+    for (let z = -RZ; z <= RZ; z++) {
+      const d = (x * x) / (RX * RX) + (z * z) / (RZ * RZ);
+      if (d > 1.0) continue;
+
+      const stripe = Math.floor((x + 100) / 4) % 2 === 0;
+      if (stripe) grassPositions.push([x, -0.5, z]);
+      else limePositions.push([x, -0.5, z]);
+    }
+  }
+  root.add(makeInstanced(unitGeo, grassMat, grassPositions));
+  root.add(makeInstanced(unitGeo, limeMat, limePositions));
+
+  // Very thin (~0.25 block wide) flat decal BLUE boundary line ~2 blocks of open grass in FRONT of ad boards
+  const boundaryLineGeo = new THREE.RingGeometry(0.976, 0.985, 96);
+  boundaryLineGeo.rotateX(-Math.PI / 2);
+  const boundaryLine = new THREE.Mesh(
+    boundaryLineGeo,
+    new THREE.MeshBasicMaterial({ color: 0x2563eb })
+  );
+  boundaryLine.scale.set(RX - 3.6, 1, RZ - 3.2);
+  boundaryLine.position.y = 0.025;
+  root.add(boundaryLine);
+
+  // Thin (~0.25 block wide), slightly translucent white 30-yard circle flat decal
+  const circleDecalGeo = new THREE.RingGeometry(0.985, 0.998, 84);
+  circleDecalGeo.rotateX(-Math.PI / 2);
+  const circleDecal = new THREE.Mesh(
+    circleDecalGeo,
+    new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.78 })
+  );
+  circleDecal.scale.set(20.5, 1, 11.5);
+  circleDecal.position.y = 0.025;
+  root.add(circleDecal);
+
+  // 2. HORIZONTAL SANDSTONE PITCH + WHITE CREASES + WOODEN STUMPS
+  const pitchPositions: Array<[number, number, number]> = [];
+  for (let x = -12; x <= 12; x++) {
+    for (let z = -2; z <= 2; z++) {
+      pitchPositions.push([x, -0.45, z]);
+    }
+  }
+  root.add(makeInstanced(unitGeo, sandMat, pitchPositions));
+
+  const creaseGeo = new THREE.BoxGeometry(0.16, 0.11, 4.6);
+  [-10.5, -8.8, 8.8, 10.5].forEach((cx) => {
+    const c = new THREE.Mesh(creaseGeo, whiteMat);
+    c.position.set(cx, 0.06, 0);
+    c.receiveShadow = true;
+    root.add(c);
+  });
+
+  const leftStumps = createStumpSet(-10.5, oakMat, whiteMat);
+  const rightStumps = createStumpSet(10.5, oakMat, whiteMat);
+  root.add(leftStumps.group, rightStumps.group);
+
+  // 3. 26 WIDE, TALL FAN-ARMY AD BOARDS ALL AROUND THE 360° OVAL
+  const adGeo = new THREE.BoxGeometry(6.6, 1.95, 0.42);
+  const adCount = 26;
+  const adRx = RX - 1.4;
+  const adRz = RZ - 1.2;
+
+  for (let i = 0; i < adCount; i++) {
+    const angle = (i / adCount) * Math.PI * 2;
+    const ax = Math.cos(angle) * adRx;
+    const az = -Math.sin(angle) * adRz;
+    const nx = -Math.cos(angle) / adRx;
+    const nz = Math.sin(angle) / adRz;
+
+    const adMat = new THREE.MeshLambertMaterial({
+      map: textures.ads[i % textures.ads.length],
+    });
+    const board = new THREE.Mesh(adGeo, adMat);
+    board.position.set(ax, 1.0, az);
+    board.lookAt(ax + nx, 1.0, az + nz);
+    board.castShadow = true;
+    board.receiveShadow = true;
+    root.add(board);
+  }
+
+  // 3B. TWO TEAM DUGOUTS BEHIND THE BLUE BOUNDARY LINE (Left = SRH Batting Team, Right = Bowling Team)
+  const makeDugoutSign = (label: string, bg: string, fg: string) => {
+    const c = document.createElement("canvas");
+    c.width = 128;
+    c.height = 32;
+    const ctx = c.getContext("2d")!;
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 128, 32);
+    ctx.strokeStyle = "#111827";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(1, 1, 126, 30);
+    ctx.fillStyle = fg;
+    ctx.font = 'bold 22px "JetBrains Mono", monospace';
+    ctx.textAlign = "center";
+    ctx.fillText(label, 64, 24);
+    const tex = new THREE.CanvasTexture(c);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  };
+
+  const buildDugout = (
+    x: number,
+    z: number,
+    width: number,
+    seatColorHex: number,
+    signLabel: string,
+    signBg: string,
+    signFg: string
+  ) => {
+    const dg = new THREE.Group();
+    dg.position.set(x, 0, z);
+    dg.lookAt(0, 0, 0);
+
+    const base = new THREE.Mesh(new THREE.BoxGeometry(width, 0.25, 2.2), charcoalMat);
+    base.position.set(0, 0.12, 0);
+    base.receiveShadow = true;
+    dg.add(base);
+
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(width, 2.1, 0.25), darkGlassMat);
+    backWall.position.set(0, 1.2, -0.95);
+    dg.add(backWall);
+
+    [-width / 2 + 0.15, width / 2 - 0.15].forEach((px) => {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.25, 2.2, 0.25), steelMat);
+      col.position.set(px, 1.2, 0.9);
+      dg.add(col);
+    });
+
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(width + 0.4, 0.22, 2.4), charcoalMat);
+    roof.position.set(0, 2.35, 0);
+    roof.castShadow = true;
+    dg.add(roof);
+
+    // Front fascia sign (e.g. SRH)
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.2, 0.65),
+      new THREE.MeshBasicMaterial({ map: makeDugoutSign(signLabel, signBg, signFg) })
+    );
+    sign.position.set(0, 2.55, 1.22);
+    dg.add(sign);
+
+    const bench = new THREE.Mesh(
+      new THREE.BoxGeometry(width - 0.6, 0.45, 0.65),
+      new THREE.MeshLambertMaterial({ color: seatColorHex })
+    );
+    bench.position.set(0, 0.45, -0.35);
+    dg.add(bench);
+
+    root.add(dg);
+    return dg;
+  };
+
+  // SRH Batting dugout (wider, holds more players + support staff) behind left boundary
+  const battingDugout = buildDugout(-26.5, 19.5, 9.2, 0xff5a00, "SRH", "#ff5a00", "#111827");
+  // RCB Bowling dugout (smaller, fewer players + support staff) behind right boundary
+  const bowlingDugout = buildDugout(26.5, 19.5, 5.2, 0xdc2626, "RCB", "#111827", "#ef4444");
+  // 4. 3-TIER UPPAL BOWL (Concrete steps, white fascia, glass hospitality boxes, orange/charcoal/black seats)
+  const concreteStepBlocks: Array<[number, number, number]> = [];
+  const fasciaBlocks: Array<[number, number, number]> = [];
+  const glassBoxBlocks: Array<[number, number, number]> = [];
+  const steelTrussBlocks: Array<[number, number, number]> = [];
+  const creamRoofBlocks: Array<[number, number, number]> = [];
+  const beigeRoofBlocks: Array<[number, number, number]> = [];
+  const railCoords: Array<{ x: number; y: number; z: number }> = [];
+
+  interface SeatMeta {
+    x: number;
+    y: number;
+    z: number;
+    angle: number;
+    color: number;
+  }
+  const seats: SeatMeta[] = [];
+
+  interface FanMeta {
+    x: number;
+    y: number;
+    z: number;
+    angle: number;
+    phase: number;
+    tier: number;
+    torsoColor: number;
+    sleeveColor: number;
+    skinColor: number;
+    hasBlackHair: boolean;
+  }
+  const fans: FanMeta[] = [];
+
+  interface FlagMeta {
+    x: number;
+    y: number;
+    z: number;
+    phase: number;
+    kind: 0 | 1 | 2 | 3; // 0=eagle (40%), 1=ORANGE ARMY (40%), 2=FIRE ARMY (10%), 3=UPPAL ROAR (10%)
+    wave: boolean;
+  }
+  const flags: FlagMeta[] = [];
+
+  const boardAngleMin = Math.PI * 0.23;
+  const boardAngleMax = Math.PI * 0.34;
+  const boardCenterAngle = (boardAngleMin + boardAngleMax) / 2;
+
+  const numSteps = 340;
+  const blockGeo = new THREE.BoxGeometry(1.65, 1.0, 1.65);
+
+  for (let s = 0; s < numSteps; s++) {
+    const angle = (s / numSteps) * Math.PI * 2;
+    const cosA = Math.cos(angle);
+    const sinA = Math.sin(angle);
+    const inBoardBay = angle >= boardAngleMin && angle <= boardAngleMax;
+    const isAisle = s % 28 === 0;
+
+    // TIER 1 (Lower bowl: 5 rows)
+    for (let row = 0; row < 5; row++) {
+      const rx = 43.4 + row * 1.15;
+      const rz = (rx / RX) * RZ;
+      const px = cosA * rx;
+      const pz = -sinA * rz;
+      const py = 1.0 + row * 0.85;
+      concreteStepBlocks.push([px, py, pz]);
+      if (row === 0 || row === 4) concreteStepBlocks.push([px, py - 1, pz]);
+
+      if (!isAisle) {
+        // Darker charcoal seat sections low in the bowl (ref-3)
+        const isCharcoalSection =
+          (angle > Math.PI * 0.12 && angle < Math.PI * 0.21) ||
+          (angle > Math.PI * 0.72 && angle < Math.PI * 0.82);
+        const seatColor = isCharcoalSection
+          ? 0x27272a
+          : SEAT_ORANGE[(s * 3 + row * 5) % SEAT_ORANGE.length];
+        seats.push({ x: px, y: py + 0.55, z: pz, angle, color: seatColor });
+
+        // Crowd ~92% full in lower tier
+        const seed = (s * 31 + row * 17) % 100;
+        if (seed < 92 && (!isMobile || s % 2 === 0)) {
+          const jerseyRoll = (s * 13 + row * 7) % 100;
+          let torsoColor = SEAT_ORANGE[(s + row) % SEAT_ORANGE.length];
+          let sleeveColor = torsoColor;
+          if (jerseyRoll < 22) {
+            // (a) bright orange
+            torsoColor = 0xff5a00;
+            sleeveColor = 0xff5a00;
+          } else if (jerseyRoll < 48) {
+            // (b) deep orange with black sleeve
+            torsoColor = 0xea580c;
+            sleeveColor = 0x111827;
+          } else if (jerseyRoll < 70) {
+            // (c) burnt/amber orange with black trim
+            torsoColor = 0xd97706;
+            sleeveColor = 0x18181b;
+          } else if (jerseyRoll < 85) {
+            // (d) orange with white collar/sleeve
+            torsoColor = 0xf97316;
+            sleeveColor = 0xf8fafc;
+          } else if (jerseyRoll < 95) {
+            // 10% red visiting fans in small clusters
+            torsoColor = 0xdc2626;
+            sleeveColor = 0x111827;
+          } else {
+            // 5% white/black
+            torsoColor = jerseyRoll % 2 === 0 ? 0xf8fafc : 0x18181b;
+            sleeveColor = torsoColor;
+          }
+
+          fans.push({
+            x: px,
+            y: py + 0.78,
+            z: pz,
+            angle,
+            phase: s * 0.2 + row * 0.7,
+            tier: 0,
+            torsoColor,
+            sleeveColor,
+            skinColor: SKIN_TONES[(s + row) % SKIN_TONES.length],
+            hasBlackHair: (s + row) % 3 !== 0,
+          });
+
+          // Fan placards (40% eagle, 40% ORANGE ARMY, 10% FIRE ARMY, 10% UPPAL ROAR)
+          if (!isMobile || s % 2 === 0) {
+            if ((s * 7 + row * 11) % 13 === 0) {
+              const roll = (s * 17 + row * 23) % 10;
+              const kind: 0 | 1 | 2 | 3 =
+                roll < 4 ? 0 : roll < 8 ? 1 : roll === 8 ? 2 : 3;
+              flags.push({
+                x: px,
+                y: py + 1.9,
+                z: pz,
+                phase: s * 0.3 + row,
+                kind,
+                wave: (s + row) % 3 === 0,
+              });
+            }
+          }
+        }
+      }
+    }
+
+    // Concourse Band with White Concrete Fascia + Dark Glass Hospitality Boxes + Metal Railing
+    const concRx = 49.4;
+    const concRz = (concRx / RX) * RZ;
+    const cx = cosA * concRx;
+    const cz = -sinA * concRz;
+    fasciaBlocks.push([cx, 5.2, cz]);
+    if (!inBoardBay) {
+      glassBoxBlocks.push([cx, 6.1, cz]);
+      fasciaBlocks.push([cx, 6.9, cz]);
+      if (s % 2 === 0) railCoords.push({ x: cx, y: 7.7, z: cz });
+    }
+
+    // TIER 2 (Middle bowl: 4 rows, y = 7.2..9.8) — cut bay for Scoreboard!
+    for (let row = 0; row < 4; row++) {
+      const rx = 51.0 + row * 1.15;
+      const rz = (rx / RX) * RZ;
+      const px = cosA * rx;
+      const pz = -sinA * rz;
+      const py = 7.2 + row * 0.85;
+
+      if (!inBoardBay) {
+        concreteStepBlocks.push([px, py, pz]);
+        if (!isAisle) {
+          const seatColor = SEAT_ORANGE[(s * 5 + row * 3 + 1) % SEAT_ORANGE.length];
+          seats.push({ x: px, y: py + 0.55, z: pz, angle, color: seatColor });
+
+          const seed = (s * 23 + row * 19) % 100;
+          if (seed < 88 && (!isMobile || s % 2 === 0)) {
+            const jerseyRoll = (s * 11 + row * 5) % 100;
+            const torsoColor =
+              jerseyRoll < 85
+                ? SEAT_ORANGE[(s + row * 2) % SEAT_ORANGE.length]
+                : jerseyRoll < 95
+                ? 0xdc2626
+                : 0xf8fafc;
+            const sleeveColor =
+              jerseyRoll < 45 ? 0x111827 : jerseyRoll < 75 ? torsoColor : 0xf8fafc;
+
+            fans.push({
+              x: px,
+              y: py + 0.78,
+              z: pz,
+              angle,
+              phase: s * 0.18 + row * 0.6 + 1.5,
+              tier: 1,
+              torsoColor,
+              sleeveColor,
+              skinColor: SKIN_TONES[(s * 3 + row) % SKIN_TONES.length],
+              hasBlackHair: (s + row) % 4 !== 0,
+            });
+
+            if (!isMobile && (s * 13 + row * 7) % 17 === 0) {
+              const roll = (s * 19 + row * 11) % 10;
+              const kind: 0 | 1 | 2 | 3 =
+                roll < 4 ? 0 : roll < 8 ? 1 : roll === 8 ? 2 : 3;
+              flags.push({
+                x: px,
+                y: py + 1.9,
+                z: pz,
+                phase: s * 0.25 + row,
+                kind,
+                wave: (s + row) % 2 === 0,
+              });
+            }
+          }
+        }
+      } else {
+        // Solid concrete support & bay backing behind scoreboard so zero sky leaks through
+        if (row === 0) concreteStepBlocks.push([px, 6.2, pz]);
+        if (row >= 2) {
+          concreteStepBlocks.push([px, py, pz], [px, py - 1.0, pz]);
+        }
+      }
+    }
+
+    // White Fascia + Metal Railing between Tier 2 & Tier 3
+    const f2Rx = 55.8;
+    const f2Rz = (f2Rx / RX) * RZ;
+    const f2x = cosA * f2Rx;
+    const f2z = -sinA * f2Rz;
+    fasciaBlocks.push([f2x, 10.6, f2z]);
+    if (s % 2 === 0) railCoords.push({ x: f2x, y: 11.5, z: f2z });
+
+    // TIER 3 (Upper bowl: 4 rows, y = 11.2..13.8, includes 1 block of black seats like ref-2!)
+    for (let row = 0; row < 4; row++) {
+      const rx = 57.2 + row * 1.15;
+      const rz = (rx / RX) * RZ;
+      const px = cosA * rx;
+      const pz = -sinA * rz;
+      const py = 11.2 + row * 0.85;
+      concreteStepBlocks.push([px, py, pz]);
+
+      if (!isAisle) {
+        const isBlackSection = angle > Math.PI * 0.56 && angle < Math.PI * 0.68;
+        const seatColor = isBlackSection
+          ? 0x111827
+          : SEAT_ORANGE[(s * 7 + row * 2) % SEAT_ORANGE.length];
+        seats.push({ x: px, y: py + 0.55, z: pz, angle, color: seatColor });
+
+        const seed = (s * 19 + row * 29) % 100;
+        if (seed < 78 && (!isMobile || s % 4 === 0)) {
+          const jerseyRoll = (s * 17 + row * 9) % 100;
+          const torsoColor =
+            jerseyRoll < 85
+              ? SEAT_ORANGE[(s + row) % SEAT_ORANGE.length]
+              : jerseyRoll < 95
+              ? 0xdc2626
+              : 0x18181b;
+          fans.push({
+            x: px,
+            y: py + 0.78,
+            z: pz,
+            angle,
+            phase: s * 0.16 + row * 0.8 + 3.0,
+            tier: 2,
+            torsoColor,
+            sleeveColor: jerseyRoll % 3 === 0 ? 0x111827 : torsoColor,
+            skinColor: SKIN_TONES[(s + row * 2) % SKIN_TONES.length],
+            hasBlackHair: true,
+          });
+        }
+      }
+    }
+
+    // Solid outer backwall (every 1 unit in y so zero sky ever shows through stands or scoreboard)
+    const wallRx = 62.0;
+    const wallRz = (wallRx / RX) * RZ;
+    const wx = cosA * wallRx;
+    const wz = -sinA * wallRz;
+    for (let wy = 1; wy <= 15; wy += 1) {
+      concreteStepBlocks.push([wx, wy, wz]);
+    }
+
+    // CREAM & BEIGE SCALLOPED TENSILE FABRIC CANOPY — COMPLETE 360° AROUND ENTIRE STADIUM
+    const canopyOuterRx = 62.6;
+    const canopyInnerRx = 55.6;
+    const scallop = Math.abs(Math.sin((s / 18) * Math.PI));
+    const archY = 17.6 + scallop * 1.4;
+
+    if (s % 18 === 0) {
+      for (let cy = 13.5; cy < 18.0; cy += 1.0) {
+        steelTrussBlocks.push([cosA * canopyOuterRx, cy, -sinA * ((canopyOuterRx / RX) * RZ)]);
+      }
+      for (let t = 0; t <= 4; t++) {
+        const tr = canopyOuterRx - (t / 4) * (canopyOuterRx - canopyInnerRx);
+        steelTrussBlocks.push([cosA * tr, archY + 0.4, -sinA * ((tr / RX) * RZ)]);
+      }
+    }
+
+    for (let c = 0; c < 4; c++) {
+      const cr = canopyOuterRx - (c / 3) * (canopyOuterRx - canopyInnerRx);
+      const cxp = cosA * cr;
+      const czp = -sinA * ((cr / RX) * RZ);
+      if ((s + c) % 2 === 0) creamRoofBlocks.push([cxp, archY, czp]);
+      else beigeRoofBlocks.push([cxp, archY, czp]);
+    }
+  }
+
+  root.add(makeInstanced(blockGeo, concreteDarkMat, concreteStepBlocks, true, true));
+  root.add(makeInstanced(new THREE.BoxGeometry(1.65, 0.9, 1.65), concreteLightMat, fasciaBlocks));
+  root.add(makeInstanced(new THREE.BoxGeometry(1.6, 0.9, 1.6), darkGlassMat, glassBoxBlocks));
+  root.add(makeInstanced(new THREE.BoxGeometry(0.45, 0.95, 0.45), steelMat, steelTrussBlocks));
+  root.add(makeInstanced(new THREE.BoxGeometry(1.7, 0.35, 1.7), creamCanopyMat, creamRoofBlocks, true, true));
+  root.add(makeInstanced(new THREE.BoxGeometry(1.7, 0.35, 1.7), beigeCanopyMat, beigeRoofBlocks, true, true));
+
+  // White/light-grey metal railings
+  const barGeo = new THREE.PlaneGeometry(1.5, 0.9);
+  const barMesh = new THREE.InstancedMesh(barGeo, metalRailingMat, railCoords.length);
+  const barDummy = new THREE.Object3D();
+  railCoords.forEach((b, i) => {
+    barDummy.position.set(b.x, b.y, b.z);
+    barDummy.lookAt(0, b.y, 0);
+    barDummy.updateMatrix();
+    barMesh.setMatrixAt(i, barDummy.matrix);
+  });
+  barMesh.instanceMatrix.needsUpdate = true;
+  root.add(barMesh);
+
+  // Orange fascia banners hung along Tier 1 & Tier 2 concrete fascia
+  const bannerGeo = new THREE.BoxGeometry(5.6, 0.85, 0.25);
+  [0.14, 0.44, 0.62, 0.84].forEach((frac, idx) => {
+    const ba = Math.PI * frac;
+    const br = 49.1;
+    const bx = Math.cos(ba) * br;
+    const bz = -Math.sin(ba) * ((br / RX) * RZ);
+    const bMat = new THREE.MeshLambertMaterial({
+      map: textures.banners[idx % textures.banners.length],
+    });
+    const banner = new THREE.Mesh(bannerGeo, bMat);
+    banner.position.set(bx, 5.25, bz);
+    banner.lookAt(0, 5.25, 0);
+    root.add(banner);
+  });
+
+  // Instanced Orange/Charcoal/Black Seats (Seat + Backrest)
+  const seatBaseMesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.7, 0.22, 0.65),
+    new THREE.MeshLambertMaterial({ color: 0xffffff }),
+    seats.length
+  );
+  const seatBackMesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.7, 0.55, 0.16),
+    new THREE.MeshLambertMaterial({ color: 0xffffff }),
+    seats.length
+  );
+  const sDummy = new THREE.Object3D();
+  const sCol = new THREE.Color();
+  seats.forEach((st, i) => {
+    sDummy.position.set(st.x, st.y, st.z);
+    sDummy.lookAt(0, st.y, 0);
+    sDummy.updateMatrix();
+    seatBaseMesh.setMatrixAt(i, sDummy.matrix);
+
+    const backOffX = Math.cos(st.angle) * 0.25;
+    const backOffZ = -Math.sin(st.angle) * 0.25;
+    sDummy.position.set(st.x + backOffX, st.y + 0.32, st.z + backOffZ);
+    sDummy.lookAt(0, st.y + 0.32, 0);
+    sDummy.updateMatrix();
+    seatBackMesh.setMatrixAt(i, sDummy.matrix);
+
+    sCol.setHex(st.color);
+    seatBaseMesh.setColorAt(i, sCol);
+    seatBackMesh.setColorAt(i, sCol);
+  });
+  if (seatBaseMesh.instanceColor) seatBaseMesh.instanceColor.needsUpdate = true;
+  if (seatBackMesh.instanceColor) seatBackMesh.instanceColor.needsUpdate = true;
+  root.add(seatBaseMesh, seatBackMesh);
+
+  // Instanced Orange Army Crowd
+  const crowdCount = fans.length;
+  const crowdBodyMesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.56, 0.72, 0.4),
+    new THREE.MeshLambertMaterial({ color: 0xffffff }),
+    crowdCount
+  );
+  const crowdHeadMesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.46, 0.46, 0.46),
+    new THREE.MeshLambertMaterial({ color: 0xffffff }),
+    crowdCount
+  );
+  const crowdArmLMesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.2, 0.56, 0.2),
+    new THREE.MeshLambertMaterial({ color: 0xffffff }),
+    crowdCount
+  );
+  const crowdArmRMesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.2, 0.56, 0.2),
+    new THREE.MeshLambertMaterial({ color: 0xffffff }),
+    crowdCount
+  );
+
+  const fCol = new THREE.Color();
+  fans.forEach((f, i) => {
+    fCol.setHex(f.torsoColor);
+    crowdBodyMesh.setColorAt(i, fCol);
+    fCol.setHex(f.sleeveColor);
+    crowdArmLMesh.setColorAt(i, fCol);
+    crowdArmRMesh.setColorAt(i, fCol);
+    fCol.setHex(f.hasBlackHair ? 0x1e1b18 : f.skinColor);
+    crowdHeadMesh.setColorAt(i, fCol);
+  });
+  if (crowdBodyMesh.instanceColor) crowdBodyMesh.instanceColor.needsUpdate = true;
+  if (crowdHeadMesh.instanceColor) crowdHeadMesh.instanceColor.needsUpdate = true;
+  if (crowdArmLMesh.instanceColor) crowdArmLMesh.instanceColor.needsUpdate = true;
+  if (crowdArmRMesh.instanceColor) crowdArmRMesh.instanceColor.needsUpdate = true;
+  root.add(crowdBodyMesh, crowdHeadMesh, crowdArmLMesh, crowdArmRMesh);
+
+  // Instanced Fan Placards (4 draw calls: eagle, ORANGE ARMY, FIRE ARMY, UPPAL ROAR)
+  const placardGroups: Array<{ mesh: THREE.InstancedMesh; items: FlagMeta[] }> = [0, 1, 2, 3].map(
+    (k) => {
+      const items = flags.filter((f) => f.kind === k);
+      const mesh = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(1.55, 1.15, 0.08),
+        new THREE.MeshLambertMaterial({ map: textures.placards[k] }),
+        Math.max(1, items.length)
+      );
+      root.add(mesh);
+      return { mesh, items };
+    }
+  );
+
+  // 5. SCOREBOARD BUILT FLUSH INTO TIER 2 BAY (Dark Charcoal + Orange Accents)
+  const boardR = 52.8;
+  const boardX = Math.cos(boardCenterAngle) * boardR;
+  const boardZ = -Math.sin(boardCenterAngle) * ((boardR / RX) * RZ);
+  const boardGroup = new THREE.Group();
+  boardGroup.position.set(boardX, 9.2, boardZ);
+  boardGroup.lookAt(boardX * 0.4, 9.2, 0);
+
+  [-5.2, 5.2].forEach((px) => {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.9, 5.0, 0.9), charcoalMat);
+    post.position.set(px, -4.4, 0);
+    boardGroup.add(post);
+  });
+
+  // Solid recessed backing wall right behind scoreboard so zero sky peeks around its edges
+  const boardBackWall = new THREE.Mesh(new THREE.BoxGeometry(15.2, 8.6, 1.4), concreteDarkMat);
+  boardBackWall.position.set(0, -0.2, -1.6);
+  boardGroup.add(boardBackWall);
+
+  const boardBody = new THREE.Mesh(new THREE.BoxGeometry(11.6, 6.8, 2.2), charcoalMat);
+  boardBody.castShadow = true;
+  boardBody.receiveShadow = true;
+  boardGroup.add(boardBody);
+
+  // Orange accent trim on scoreboard roof & edges
+  const roofPlank = new THREE.Mesh(new THREE.BoxGeometry(12.6, 0.75, 2.8), orangeAccentMat);
+  roofPlank.position.set(0, 3.7, 0);
+  boardGroup.add(roofPlank);
+
+  const gable = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.5, 2.4), charcoalMat);
+  gable.position.set(0, 4.7, 0);
+  boardGroup.add(gable);
+
+  const clockFace = new THREE.Mesh(
+    new THREE.BoxGeometry(1.5, 1.5, 0.25),
+    new THREE.MeshBasicMaterial({ color: 0xf8fafc })
+  );
+  clockFace.position.set(0, 4.7, 1.25);
+  boardGroup.add(clockFace);
+
+  const minuteHand = new THREE.Mesh(
+    new THREE.BoxGeometry(0.1, 0.55, 0.08),
+    new THREE.MeshBasicMaterial({ color: 0x0f172a })
+  );
+  minuteHand.position.set(0, 4.7, 1.42);
+  boardGroup.add(minuteHand);
+
+  const hourHand = new THREE.Mesh(
+    new THREE.BoxGeometry(0.12, 0.36, 0.08),
+    new THREE.MeshBasicMaterial({ color: 0xff5a00 })
+  );
+  hourHand.position.set(0, 4.7, 1.44);
+  boardGroup.add(hourHand);
+
+  const pole = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.2, 0.18), whiteMat);
+  pole.position.set(0, 6.9, 0);
+  boardGroup.add(pole);
+  const flagGroup = new THREE.Group();
+  flagGroup.position.set(0.1, 7.6, 0);
+  const srhFlagMat = new THREE.MeshLambertMaterial({
+    map: textures.srhFlagTex,
+    emissiveMap: textures.srhFlagTex,
+    emissive: 0xffffff,
+    emissiveIntensity: 0.12,
+  });
+  const flagOrange = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.9, 0.14), srhFlagMat);
+  flagOrange.position.set(1.6, 0, 0);
+  flagGroup.add(flagOrange);
+  boardGroup.add(flagGroup);
+
+  const boardGlow = new THREE.PointLight(0xfef08a, 0, 20);
+  boardGlow.position.set(0, 0, 3.5);
+  boardGroup.add(boardGlow);
+
+  const sbCanvas = document.createElement("canvas");
+  sbCanvas.width = 512;
+  sbCanvas.height = 256;
+  const sbCtx = sbCanvas.getContext("2d")!;
+  const sbTex = new THREE.CanvasTexture(sbCanvas);
+  sbTex.magFilter = THREE.NearestFilter;
+  sbTex.minFilter = THREE.NearestFilter;
+  sbTex.colorSpace = THREE.SRGBColorSpace;
+
+  const sbFace = new THREE.Mesh(
+    new THREE.PlaneGeometry(10.6, 5.9),
+    new THREE.MeshBasicMaterial({ map: sbTex })
+  );
+  sbFace.position.set(0, -0.05, 1.15);
+  boardGroup.add(sbFace);
+  root.add(boardGroup);
+
+  const updateScoreboard = (state: ScoreboardState) => {
+    sbCtx.fillStyle = "#11161b";
+    sbCtx.fillRect(0, 0, 512, 256);
+
+    sbCtx.fillStyle = "#f4edd8";
+    sbCtx.font = 'bold 26px "JetBrains Mono", monospace';
+    sbCtx.textAlign = "center";
+    sbCtx.fillText("TOTAL", 96, 48);
+    sbCtx.fillText("FOR", 240, 48);
+    sbCtx.fillText("OVERS", 400, 48);
+
+    const drawRecess = (x: number, y: number, w: number, h: number, val: string, orange = false) => {
+      sbCtx.fillStyle = "#080b0e";
+      sbCtx.fillRect(x, y, w, h);
+      sbCtx.strokeStyle = orange ? "#ff5a00" : "#374151";
+      sbCtx.lineWidth = 3;
+      sbCtx.strokeRect(x, y, w, h);
+      sbCtx.fillStyle = orange ? "#fb923c" : "#f4edd8";
+      sbCtx.font = 'bold 46px "JetBrains Mono", monospace';
+      sbCtx.textAlign = "center";
+      sbCtx.fillText(val, x + w / 2, y + h - 16);
+    };
+
+    drawRecess(30, 64, 132, 66, String(state.total));
+    drawRecess(186, 64, 108, 66, String(state.wickets));
+    drawRecess(320, 64, 162, 66, state.overs);
+
+    sbCtx.fillStyle = "#fb923c";
+    sbCtx.font = 'bold 28px "JetBrains Mono", monospace';
+    sbCtx.textAlign = "left";
+    sbCtx.fillText("PREDICTED", 40, 202);
+
+    drawRecess(
+      276,
+      154,
+      206,
+      72,
+      state.predicted !== null ? String(state.predicted) : "---",
+      true
+    );
+
+    sbTex.needsUpdate = true;
+  };
+
+  // 6. 4 THIN GREY STEEL LATTICE FLOODLIGHT TOWERS (2 far corners + 2 opposite near corners)
+  const towerPositions: Array<[number, number]> = [
+    [-46, -24],
+    [46, -24],
+    [-46, 24],
+    [46, 24],
+  ];
+  const floodSpots: THREE.SpotLight[] = [];
+  const lightCones: THREE.Mesh[] = [];
+
+  towerPositions.forEach(([tx, tz]) => {
+    const tower = new THREE.Group();
+    tower.position.set(tx, 0, tz);
+
+    // Thin steel lattice mast
+    const mast = new THREE.Mesh(new THREE.BoxGeometry(1.1, 24, 1.1), steelLatticeMat);
+    mast.position.set(0, 12, 0);
+    tower.add(mast);
+
+    const head = new THREE.Group();
+    head.position.set(0, 25.5, 0);
+    head.lookAt(0, 2, 0);
+
+    const backing = new THREE.Mesh(new THREE.BoxGeometry(6.4, 4.2, 0.5), steelMat);
+    head.add(backing);
+
+    for (let gx = -2; gx <= 2; gx++) {
+      for (let gy = -1; gy <= 1; gy++) {
+        const lamp = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.0, 0.35), lampMat);
+        lamp.position.set(gx * 1.15, gy * 1.15, 0.32);
+        head.add(lamp);
+      }
+    }
+    tower.add(head);
+
+    const spot = new THREE.SpotLight(0xffffff, 0, 140, Math.PI * 0.32, 0.45, 1.0);
+    spot.position.set(tx, 25.5, tz);
+    spot.target.position.set(0, 0, 0);
+    root.add(spot, spot.target);
+    floodSpots.push(spot);
+
+    const coneGeo = new THREE.ConeGeometry(18, 36, 4, 1, true);
+    const coneMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const cone = new THREE.Mesh(coneGeo, coneMat);
+    cone.position.set(tx * 0.65, 14, tz * 0.65);
+    cone.lookAt(0, 0, 0);
+    cone.rotateX(Math.PI / 2);
+    root.add(cone);
+    lightCones.push(cone);
+
+    root.add(tower);
+  });
+
+  // Warm orange canopy uplights for Night mode (ref-2 & ref-3)
+  const canopyUplights: THREE.PointLight[] = [];
+  if (!isMobile) {
+    [0.2, 0.5, 0.8].forEach((frac) => {
+      const a = Math.PI * frac;
+      const pl = new THREE.PointLight(0xff5a00, 0, 32);
+      pl.position.set(Math.cos(a) * 58, 15.5, -Math.sin(a) * 41);
+      root.add(pl);
+      canopyUplights.push(pl);
+    });
+  }
+
+  // 7. BRIGHT BLOCKY WHITE CLOUDS & BIRDS
+  const cloudTopMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const cloudSideMat = new THREE.MeshBasicMaterial({ color: 0xe6f0ff });
+  const cloudBottomMat = new THREE.MeshBasicMaterial({ color: 0xcbdcf5 });
+  const cloudMats = [cloudSideMat, cloudSideMat, cloudTopMat, cloudBottomMat, cloudSideMat, cloudSideMat];
+
+  const clouds: THREE.Group[] = [];
+  [
+    { x: -46, y: 31, z: -40, w: 12, d: 6 },
+    { x: -18, y: 34, z: -48, w: 14, d: 7 },
+    { x: 14, y: 32, z: -42, w: 13, d: 6 },
+    { x: 42, y: 30, z: -36, w: 11, d: 5 },
+    { x: -32, y: 29, z: -22, w: 10, d: 5 },
+    { x: 26, y: 33, z: -24, w: 11, d: 5 },
+  ].forEach((cfg) => {
+    const cg = new THREE.Group();
+    const b1 = new THREE.Mesh(new THREE.BoxGeometry(cfg.w, 1.5, cfg.d), cloudMats);
+    const b2 = new THREE.Mesh(new THREE.BoxGeometry(cfg.w * 0.6, 1.3, cfg.d * 0.8), cloudMats);
+    b2.position.set(1.5, 1.2, 0);
+    cg.add(b1, b2);
+    cg.position.set(cfg.x, cfg.y, cfg.z);
+    root.add(cg);
+    clouds.push(cg);
+  });
+
+  const birds: THREE.Group[] = [];
+  const birdMat = new THREE.MeshBasicMaterial({ color: 0x1e293b });
+  for (let i = 0; i < 4; i++) {
+    const bg = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.2, 0.6), birdMat);
+    const wL = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.1, 0.3), birdMat);
+    wL.position.set(-0.45, 0.1, 0);
+    const wR = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.1, 0.3), birdMat);
+    wR.position.set(0.45, 0.1, 0);
+    bg.add(body, wL, wR);
+    bg.position.set(-50 + i * 26, 26 + (i % 2) * 3, -32 - i * 4);
+    root.add(bg);
+    birds.push(bg);
+  }
+
+  // 360-degree Starfield Dome & Blocky Minecraft Moon (Night)
+  const starGeo = new THREE.BufferGeometry();
+  const starVerts: number[] = [];
+  for (let i = 0; i < 650; i++) {
+    const theta = Math.random() * Math.PI * 2;
+    const phi = 0.08 + Math.random() * 0.42 * Math.PI;
+    const rad = 105 + Math.random() * 35;
+    starVerts.push(
+      Math.cos(theta) * Math.cos(phi) * rad,
+      14 + Math.sin(phi) * rad,
+      Math.sin(theta) * Math.cos(phi) * rad
+    );
+  }
+  starGeo.setAttribute("position", new THREE.Float32BufferAttribute(starVerts, 3));
+  const stars = new THREE.Points(
+    starGeo,
+    new THREE.PointsMaterial({ color: 0xfef9c3, size: 0.75, sizeAttenuation: true })
+  );
+  root.add(stars);
+
+  // Blocky Pixel Moon in Night Sky
+  const moonGroup = new THREE.Group();
+  moonGroup.position.set(32, 54, -85);
+  const moonCore = new THREE.Mesh(
+    new THREE.BoxGeometry(7.5, 7.5, 1.5),
+    new THREE.MeshBasicMaterial({ color: 0xfef9c3 })
+  );
+  const moonCrater1 = new THREE.Mesh(
+    new THREE.BoxGeometry(2.0, 2.0, 1.6),
+    new THREE.MeshBasicMaterial({ color: 0xe2d9a8 })
+  );
+  moonCrater1.position.set(-1.5, 1.4, 0.05);
+  const moonCrater2 = new THREE.Mesh(
+    new THREE.BoxGeometry(1.5, 1.5, 1.6),
+    new THREE.MeshBasicMaterial({ color: 0xe2d9a8 })
+  );
+  moonCrater2.position.set(1.8, -1.6, 0.05);
+  moonGroup.add(moonCore, moonCrater1, moonCrater2);
+  moonGroup.lookAt(0, 0, 0);
+  root.add(moonGroup);
+
+  // Crowd & Flags Animation
+  const dummy = new THREE.Object3D();
+  const updateCrowd = (time: number, excitement: number) => {
+    const waveAngle = ((time * 0.45) % (Math.PI * 1.4)) - 0.15 * Math.PI;
+    for (let i = 0; i < crowdCount; i++) {
+      const f = fans[i];
+      const waveHit = Math.abs(f.angle - waveAngle) < 0.14 ? Math.sin(time * 8 + f.phase) * 0.28 : 0;
+      const clusterJump =
+        excitement > 0.2
+          ? Math.abs(Math.sin(time * 9 + f.phase)) * excitement * 0.85
+          : Math.sin(time * 1.6 + Math.floor(f.phase)) > 0.9
+          ? 0.26
+          : 0;
+      const bob = Math.max(0, waveHit) + clusterJump;
+
+      dummy.position.set(f.x, f.y + bob, f.z);
+      dummy.rotation.set(0, f.angle + Math.PI * 0.5, 0);
+      dummy.updateMatrix();
+      crowdBodyMesh.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(f.x, f.y + 0.62 + bob, f.z);
+      dummy.updateMatrix();
+      crowdHeadMesh.setMatrixAt(i, dummy.matrix);
+
+      const armLift =
+        excitement > 0.2 || clusterJump > 0.15
+          ? 0.52 + Math.sin(time * 11 + f.phase) * 0.22
+          : 0;
+      const cosR = Math.cos(f.angle + Math.PI * 0.5);
+      const sinR = Math.sin(f.angle + Math.PI * 0.5);
+      dummy.position.set(f.x + cosR * 0.4, f.y + 0.04 + bob + armLift, f.z - sinR * 0.4);
+      dummy.updateMatrix();
+      crowdArmLMesh.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(f.x - cosR * 0.4, f.y + 0.04 + bob + armLift, f.z + sinR * 0.4);
+      dummy.updateMatrix();
+      crowdArmRMesh.setMatrixAt(i, dummy.matrix);
+    }
+
+    crowdBodyMesh.instanceMatrix.needsUpdate = true;
+    crowdHeadMesh.instanceMatrix.needsUpdate = true;
+    crowdArmLMesh.instanceMatrix.needsUpdate = true;
+    crowdArmRMesh.instanceMatrix.needsUpdate = true;
+
+    // Fan Placards facing the pitch squarely, a few waving
+    const flagBoost = excitement > 0.2 ? 1.8 : 1.0;
+    placardGroups.forEach(({ mesh, items }) => {
+      items.forEach((fl, i) => {
+        const waveY = fl.wave || excitement > 0.2 ? Math.sin(time * 4.5 * flagBoost + fl.phase) * 0.22 : 0;
+        const tiltZ = fl.wave || excitement > 0.2 ? Math.sin(time * 5 * flagBoost + fl.phase) * 0.14 : 0;
+        dummy.position.set(fl.x, fl.y + waveY, fl.z);
+        dummy.lookAt(0, fl.y + waveY, 0);
+        dummy.rotateZ(tiltZ);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+    });
+  };
+
+  const updateAtmosphere = (time: number, isNight: boolean) => {
+    flagGroup.rotation.y = Math.sin(time * 4.5) * 0.22;
+    srhFlagMat.emissiveIntensity = isNight ? 0.6 : 0.1;
+    minuteHand.rotation.z = -time * 0.6;
+    hourHand.rotation.z = -time * 0.08;
+    stars.visible = isNight;
+    moonGroup.visible = isNight;
+    boardGlow.intensity = isNight ? 3.8 : 0;
+
+    clouds.forEach((c, idx) => {
+      c.visible = !isNight;
+      c.position.x = -65 + ((c.position.x + 65 + 0.01 + idx * 0.001) % 130);
+    });
+
+    birds.forEach((b, idx) => {
+      b.visible = !isNight;
+      b.position.x = -60 + ((b.position.x + 60 + 0.06 + idx * 0.01) % 120);
+      const flap = Math.sin(time * 10 + idx) * 0.35;
+      b.children[1].rotation.z = flap;
+      b.children[2].rotation.z = -flap;
+    });
+
+    floodSpots.forEach((s) => {
+      s.intensity = isNight ? 210 : 0;
+    });
+    lightCones.forEach((cone) => {
+      (cone.material as THREE.MeshBasicMaterial).opacity = isNight ? 0.075 : 0;
+    });
+    canopyUplights.forEach((pl) => {
+      pl.intensity = isNight ? 45 : 0;
+    });
+  };
+
+  let stumpsScattered = false;
+
+  const resetStumps = () => {
+    stumpsScattered = false;
+    [leftStumps, rightStumps].forEach((set) => {
+      set.pieces.forEach((p) => {
+        p.mesh.position.copy(p.initPos);
+        p.mesh.rotation.set(0, 0, 0);
+        p.vel.set(0, 0, 0);
+        p.rotVel.set(0, 0, 0);
+      });
+    });
+  };
+
+  const scatterLeftStumps = () => {
+    stumpsScattered = true;
+    leftStumps.pieces.forEach((p, idx) => {
+      p.vel.set(-2.5 - Math.random() * 2.5, 3.5 + Math.random() * 2.5, (idx - 2) * 1.1);
+      p.rotVel.set(Math.random() * 8, Math.random() * 8, Math.random() * 8);
+    });
+  };
+
+  const stepStumpPhysics = (dt: number) => {
+    if (!stumpsScattered) return;
+    leftStumps.pieces.forEach((p) => {
+      if (p.vel.lengthSq() < 0.001 && p.mesh.position.y <= 0.12) return;
+      p.vel.y -= 14 * dt;
+      p.mesh.position.addScaledVector(p.vel, dt);
+      p.mesh.rotation.x += p.rotVel.x * dt;
+      p.mesh.rotation.y += p.rotVel.y * dt;
+      p.mesh.rotation.z += p.rotVel.z * dt;
+      if (p.mesh.position.y < 0.1) {
+        p.mesh.position.y = 0.1;
+        p.vel.y *= -0.35;
+        p.vel.x *= 0.65;
+        p.vel.z *= 0.65;
+        p.rotVel.multiplyScalar(0.5);
+      }
+    });
+  };
+
+  updateScoreboard({ total: 181, wickets: 5, overs: "15.4", predicted: 132 });
+  updateCrowd(0, 0);
+
+  return {
+    root,
+    battingDugout,
+    bowlingDugout,
+    leftStumps,
+    rightStumps,
+    updateScoreboard,
+    updateCrowd,
+    updateAtmosphere,
+    resetStumps,
+    scatterLeftStumps,
+    stepStumpPhysics,
+  };
+}
