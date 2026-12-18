@@ -64,7 +64,8 @@ export default function App() {
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
 
   const [isNight, setIsNight] = useState<boolean>(getInitialTheme);
-  const [freeOrbit, setFreeOrbit] = useState<boolean>(false);
+  const [enteredStadium, setEnteredStadium] = useState<boolean>(false);
+  const [isOrbiting, setIsOrbiting] = useState<boolean>(false);
   const [autoPlay, setAutoPlay] = useState<boolean>(false);
   const [controlsOpen, setControlsOpen] = useState<boolean>(true);
   const [soundOn, setSoundOn] = useState<boolean>(getInitialSound);
@@ -159,7 +160,10 @@ export default function App() {
           striker: prev.striker + runsAdd,
           overs: Math.min(FORMAT_CONFIG[format].maxOvers, advanceCricketOvers(prev.overs)),
         }));
-        playCrowdCheer(soundOn);
+        // Sync crowd roar with the ball reaching the bat (~0.9s)
+        window.setTimeout(() => {
+          playCrowdCheer(soundOn, ev === "6" ? "6" : "4");
+        }, 900);
       } else if (ev === "wicket") {
         setInput((prev) => ({
           ...prev,
@@ -167,7 +171,10 @@ export default function App() {
           striker: 0,
           overs: Math.min(FORMAT_CONFIG[format].maxOvers, advanceCricketOvers(prev.overs)),
         }));
-        playWicketStumps(soundOn);
+        // Sync stump rattle + pin-drop silence with the ball hitting the stumps (~0.9s)
+        window.setTimeout(() => {
+          playWicketStumps(soundOn);
+        }, 900);
       } else if (ev === "bowl") {
         const runsAdd = Math.random() > 0.5 ? 1 : 0;
         setInput((prev) => ({
@@ -227,13 +234,13 @@ export default function App() {
 
     if (preset.mood === "collapse") {
       sceneRef.current?.playEvent("wicket");
-      playWicketStumps(soundOn);
+      window.setTimeout(() => playWicketStumps(soundOn), 900);
     } else if (preset.mood === "explosive") {
       sceneRef.current?.playEvent("6");
-      playCrowdCheer(soundOn);
+      window.setTimeout(() => playCrowdCheer(soundOn, "6"), 900);
     } else if (preset.mood === "boundary") {
       sceneRef.current?.playEvent("4");
-      playCrowdCheer(soundOn);
+      window.setTimeout(() => playCrowdCheer(soundOn, "4"), 900);
     } else {
       sceneRef.current?.playEvent("bowl");
     }
@@ -290,13 +297,13 @@ export default function App() {
       const par = FORMAT_CONFIG[format].parScore;
       if (input.wickets >= 5 || res.predicted < par - 25) {
         sceneRef.current?.playEvent("wicket");
-        playWicketStumps(soundOn);
+        window.setTimeout(() => playWicketStumps(soundOn), 900);
       } else if (res.predicted >= par + 25) {
         sceneRef.current?.playEvent("6");
-        playCrowdCheer(soundOn);
+        window.setTimeout(() => playCrowdCheer(soundOn, "6"), 900);
       } else if (res.predicted >= par) {
         sceneRef.current?.playEvent("4");
-        playCrowdCheer(soundOn);
+        window.setTimeout(() => playCrowdCheer(soundOn, "4"), 900);
       } else {
         sceneRef.current?.playEvent("bowl");
       }
@@ -315,28 +322,100 @@ export default function App() {
     playBatCrack(soundOn);
   }, [soundOn]);
 
+  const handleEnterStadium = useCallback(() => {
+    setEnteredStadium(true);
+    setIsOrbiting(false);
+  }, []);
+
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-[#060b1a] select-none">
       {/* 3D VOXEL MINECRAFT STADIUM SCENE */}
       <StadiumScene3D
         ref={sceneRef}
         isNight={isNight}
-        freeOrbit={freeOrbit}
+        enteredStadium={enteredStadium}
         reducedMotion={reducedMotion}
+        onEnterStadium={handleEnterStadium}
+        onOrbitActiveChange={setIsOrbiting}
         onBallHit={handleBallHit}
       />
 
-      {/* SLIM FLOATING TOP BAR (slides out smoothly when Orbit is ON; only Orbit button stays) */}
+      {/* AERIAL 360 INTRO OVERLAY (no buttons; disappears when user zooms down into stadium) */}
+      <AnimatePresence>
+        {!enteredStadium && (
+          <motion.div
+            key="stadium-intro"
+            initial={reducedMotion ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={reducedMotion ? { opacity: 0 } : { opacity: 0, transition: { duration: 0.4 } }}
+            className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-between px-4 py-7 sm:py-10"
+          >
+            {/* Top animated title + ML statement */}
+            <motion.div
+              initial={reducedMotion ? false : { opacity: 0, y: -24 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -28 }}
+              transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+              className="flex flex-col items-center text-center"
+            >
+              <div className="border-2 border-[#eab308]/80 bg-[#0e1410]/75 px-4 py-2 shadow-2xl backdrop-blur-sm sm:px-6 sm:py-3">
+                <h1 className="font-pixel text-lg tracking-wider text-[#fde047] drop-shadow-[0_3px_0_rgba(0,0,0,0.95)] sm:text-3xl">
+                  CREASE MASTER
+                </h1>
+              </div>
+              <motion.p
+                initial={reducedMotion ? false : { opacity: 0, y: -10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.18, duration: 0.45 }}
+                className="mt-2.5 border border-[#6b4423] bg-[#0e1410]/80 px-3 py-1 font-pixel text-[8px] tracking-wide text-[#f4edd8] shadow-lg backdrop-blur-sm sm:text-[10px]"
+              >
+                ML CRICKET SCORE PREDICTOR · PREDICT FINAL SCORE
+              </motion.p>
+            </motion.div>
+
+            {/* Bottom 360 roam & zoom instruction */}
+            <motion.div
+              initial={reducedMotion ? false : { opacity: 0, y: 20 }}
+              animate={
+                reducedMotion
+                  ? { opacity: 1, y: 0 }
+                  : { opacity: 1, y: [0, -5, 0] }
+              }
+              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 24 }}
+              transition={
+                reducedMotion
+                  ? { duration: 0.3 }
+                  : {
+                      opacity: { duration: 0.5, delay: 0.25 },
+                      y: { duration: 2.4, repeat: Infinity, ease: "easeInOut" },
+                    }
+              }
+              className="border-2 border-[#eab308]/85 bg-[#0e1410]/85 px-3.5 py-2 text-center shadow-xl backdrop-blur-md sm:px-5 sm:py-2.5"
+            >
+              <p className="font-pixel text-[8px] text-yellow-300 sm:text-[10px]">
+                ↻ CLICK &amp; DRAG TO ROAM 360°
+              </p>
+              <p className="mt-1 text-[10px] font-medium text-[#f4edd8]/90 sm:text-xs">
+                Scroll or pinch down into the stadium to start predicting
+              </p>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* SLIM FLOATING TOP BAR (hidden during intro; slides UP smoothly while orbiting) */}
+      {enteredStadium && (
       <header className="pointer-events-none absolute inset-x-0 top-0 z-30 px-2.5 pt-2 sm:px-4 sm:pt-2.5">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-2">
           <motion.div
+            initial={reducedMotion ? false : { y: -40, opacity: 0 }}
             animate={{
-              y: freeOrbit ? -70 : 0,
-              opacity: freeOrbit ? 0 : 1,
+              y: isOrbiting ? -70 : 0,
+              opacity: isOrbiting ? 0 : 1,
             }}
-            transition={{ duration: reducedMotion ? 0 : 0.35, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: reducedMotion ? 0 : 0.3, ease: [0.22, 1, 0.36, 1] }}
             className={`flex flex-wrap items-center gap-1.5 ${
-              freeOrbit ? "pointer-events-none" : "pointer-events-auto"
+              isOrbiting ? "pointer-events-none" : "pointer-events-auto"
             }`}
           >
             <div className="flex items-center gap-1.5 border-2 border-[#6b4423] bg-[#0e1410]/85 px-2 py-1 backdrop-blur-md">
@@ -367,12 +446,13 @@ export default function App() {
 
           {/* Center Status Badge */}
           <motion.div
+            initial={reducedMotion ? false : { y: -40, opacity: 0 }}
             animate={{
-              y: freeOrbit ? -70 : 0,
-              opacity: freeOrbit ? 0 : 1,
+              y: isOrbiting ? -70 : 0,
+              opacity: isOrbiting ? 0 : 1,
             }}
-            transition={{ duration: reducedMotion ? 0 : 0.35, ease: [0.22, 1, 0.36, 1] }}
-            className={`hidden md:flex ${freeOrbit ? "pointer-events-none" : "pointer-events-auto"}`}
+            transition={{ duration: reducedMotion ? 0 : 0.3, ease: [0.22, 1, 0.36, 1] }}
+            className={`hidden md:flex ${isOrbiting ? "pointer-events-none" : "pointer-events-auto"}`}
           >
             <div
               role="status"
@@ -398,51 +478,26 @@ export default function App() {
             </div>
           </motion.div>
 
-          {/* Right Icon Menu (Orbit + Pitch View stay visible when Orbit is ON; other icons slide out) */}
-          <div className="pointer-events-auto flex items-center gap-1">
-            <AnimatePresence>
-              {freeOrbit && (
-                <motion.button
-                  key="pitch-view-btn"
-                  type="button"
-                  initial={reducedMotion ? false : { opacity: 0, x: 16 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={reducedMotion ? undefined : { opacity: 0, x: 16 }}
-                  transition={{ duration: 0.22 }}
-                  onClick={() => sceneRef.current?.resetCamera()}
-                  title="Return camera to default Pitch View"
-                  className="flex h-8 items-center justify-center border-2 border-[#4ade80] bg-[#0e1410]/90 px-2.5 font-pixel text-[7px] text-emerald-300 backdrop-blur-md hover:bg-[#1a221c] focus:outline-none focus:ring-2 focus:ring-yellow-400"
-                >
-                  Pitch View
-                </motion.button>
-              )}
-            </AnimatePresence>
-
+          {/* Right Icon Menu (slides UP smoothly while orbiting) */}
+          <motion.div
+            initial={reducedMotion ? false : { y: -40, opacity: 0 }}
+            animate={{
+              y: isOrbiting ? -70 : 0,
+              opacity: isOrbiting ? 0 : 1,
+            }}
+            transition={{ duration: reducedMotion ? 0 : 0.3, ease: [0.22, 1, 0.36, 1] }}
+            className={`flex items-center gap-1 ${
+              isOrbiting ? "pointer-events-none" : "pointer-events-auto"
+            }`}
+          >
             <button
               type="button"
-              onClick={() => setFreeOrbit((v) => !v)}
-              title="Toggle Free Orbit Camera"
-              aria-pressed={freeOrbit}
-              className={`flex h-8 items-center justify-center border-2 px-2.5 font-pixel text-[7px] backdrop-blur-md transition-colors focus:outline-none focus:ring-2 focus:ring-yellow-400 ${
-                freeOrbit
-                  ? "border-yellow-400 bg-[#2a2210]/95 text-yellow-300 shadow-lg"
-                  : "border-[#5c3d22] bg-[#0e1410]/85 text-[#cbd5e1] hover:bg-[#1a221c]"
-              }`}
+              onClick={() => sceneRef.current?.resetCamera()}
+              title="Return camera to default Pitch View"
+              className="flex h-8 items-center justify-center border-2 border-[#4ade80]/80 bg-[#0e1410]/85 px-2 font-pixel text-[7px] text-emerald-300 backdrop-blur-md hover:bg-[#1a221c] focus:outline-none focus:ring-2 focus:ring-yellow-400"
             >
-              {freeOrbit ? "Orbit ON" : "Orbit"}
+              Pitch View
             </button>
-
-            <motion.div
-              animate={{
-                x: freeOrbit ? 140 : 0,
-                opacity: freeOrbit ? 0 : 1,
-                width: freeOrbit ? 0 : "auto",
-              }}
-              transition={{ duration: reducedMotion ? 0 : 0.35, ease: [0.22, 1, 0.36, 1] }}
-              className={`flex items-center gap-1 overflow-hidden ${
-                freeOrbit ? "pointer-events-none" : ""
-              }`}
-            >
               <button
                 type="button"
                 onClick={() => setIsNight((v) => !v)}
@@ -455,8 +510,8 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setSoundOn((v) => !v)}
-                title={soundOn ? "Mute SFX" : "Enable SFX"}
-                aria-label={soundOn ? "Mute SFX" : "Enable SFX"}
+                title={soundOn ? "Mute Stadium Audio" : "Enable Stadium Audio (3-level crowd)"}
+                aria-label={soundOn ? "Mute Stadium Audio" : "Enable Stadium Audio"}
                 aria-pressed={soundOn}
                 className="flex h-8 w-8 shrink-0 items-center justify-center border-2 border-[#5c3d22] bg-[#0e1410]/85 text-xs text-emerald-200 backdrop-blur-md hover:bg-[#1a221c] focus:outline-none focus:ring-2 focus:ring-yellow-400"
               >
@@ -489,21 +544,20 @@ export default function App() {
               >
                 i
               </button>
-            </motion.div>
-          </div>
+          </motion.div>
         </div>
 
         <motion.div
           animate={{
-            y: freeOrbit ? -40 : 0,
-            opacity: freeOrbit ? 0 : 1,
+            y: isOrbiting ? -40 : 0,
+            opacity: isOrbiting ? 0 : 1,
           }}
           transition={{ duration: reducedMotion ? 0 : 0.3, ease: [0.22, 1, 0.36, 1] }}
           className="mx-auto mt-1 flex max-w-7xl items-center justify-between gap-2"
         >
           {isSampleMatch ? (
             <span className="border border-[#5c3d22] bg-[#0e1410]/80 px-2 py-0.5 text-[10px] text-[#f4edd8] backdrop-blur-sm">
-              3D Voxel Stadium · Drag to orbit when Orbit is ON
+              3D Voxel Stadium · Click &amp; drag anywhere to orbit
             </span>
           ) : (
             <span />
@@ -515,16 +569,19 @@ export default function App() {
           </div>
         </motion.div>
       </header>
+      )}
 
-      {/* FLOATING RESULT CARD / COLLAPSIBLE TRAY */}
+      {/* FLOATING RESULT CARD / COLLAPSIBLE TRAY (slides LEFT smoothly while orbiting) */}
+      {enteredStadium && (
       <motion.div
+        initial={reducedMotion ? false : { x: -120, opacity: 0 }}
         animate={{
-          x: freeOrbit ? -260 : 0,
-          opacity: freeOrbit ? 0 : 1,
+          x: isOrbiting ? -260 : 0,
+          opacity: isOrbiting ? 0 : 1,
         }}
-        transition={{ duration: reducedMotion ? 0 : 0.35, ease: [0.22, 1, 0.36, 1] }}
+        transition={{ duration: reducedMotion ? 0 : 0.3, ease: [0.22, 1, 0.36, 1] }}
         className={`pointer-events-none absolute left-2.5 top-20 z-30 max-w-[260px] sm:left-4 sm:top-16 sm:max-w-xs ${
-          freeOrbit ? "hidden" : ""
+          isOrbiting ? "pointer-events-none" : ""
         }`}
       >
         <AnimatePresence mode="wait">
@@ -625,16 +682,19 @@ export default function App() {
           )}
         </AnimatePresence>
       </motion.div>
+      )}
 
-      {/* BOTTOM COLLAPSIBLE MATCH EVENT BAR + INVENTORY HOTBAR (slides down smoothly when Orbit is ON) */}
+      {/* BOTTOM COLLAPSIBLE MATCH EVENT BAR + INVENTORY HOTBAR (slides DOWN smoothly while orbiting) */}
+      {enteredStadium && (
       <motion.div
+        initial={reducedMotion ? false : { y: 120, opacity: 0 }}
         animate={{
-          y: freeOrbit ? 180 : 0,
-          opacity: freeOrbit ? 0 : 1,
+          y: isOrbiting ? 180 : 0,
+          opacity: isOrbiting ? 0 : 1,
         }}
-        transition={{ duration: reducedMotion ? 0 : 0.35, ease: [0.22, 1, 0.36, 1] }}
+        transition={{ duration: reducedMotion ? 0 : 0.3, ease: [0.22, 1, 0.36, 1] }}
         className={`absolute inset-x-0 bottom-0 z-30 flex flex-col items-center ${
-          freeOrbit ? "pointer-events-none" : ""
+          isOrbiting ? "pointer-events-none" : ""
         }`}
       >
         {/* Match Event Test Bar (collapsible) */}
@@ -708,6 +768,7 @@ export default function App() {
           />
         </div>
       </motion.div>
+      )}
 
       {/* WOODEN-CREAM PROJECT INFO OVERLAY MODAL */}
       <AnimatePresence>

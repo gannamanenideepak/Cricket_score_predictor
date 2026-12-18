@@ -15,8 +15,10 @@ export interface StadiumSceneHandle {
 
 interface StadiumScene3DProps {
   isNight: boolean;
-  freeOrbit: boolean;
+  enteredStadium: boolean;
   reducedMotion: boolean;
+  onEnterStadium?: () => void;
+  onOrbitActiveChange?: (active: boolean) => void;
   onBallHit?: () => void;
   onEventComplete?: () => void;
 }
@@ -28,17 +30,21 @@ interface VoxelParticle {
 }
 
 export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps>(
-  ({ isNight, freeOrbit, reducedMotion, onBallHit, onEventComplete }, ref) => {
+  ({ isNight, enteredStadium, reducedMotion, onEnterStadium, onOrbitActiveChange, onBallHit, onEventComplete }, ref) => {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const isNightRef = useRef(isNight);
-    const freeOrbitRef = useRef(freeOrbit);
+    const enteredStadiumRef = useRef(enteredStadium);
     const reducedMotionRef = useRef(reducedMotion);
+    const onEnterStadiumRef = useRef(onEnterStadium);
+    const onOrbitActiveChangeRef = useRef(onOrbitActiveChange);
     const onBallHitRef = useRef(onBallHit);
     const onEventCompleteRef = useRef(onEventComplete);
 
     isNightRef.current = isNight;
-    freeOrbitRef.current = freeOrbit;
+    enteredStadiumRef.current = enteredStadium;
     reducedMotionRef.current = reducedMotion;
+    onEnterStadiumRef.current = onEnterStadium;
+    onOrbitActiveChangeRef.current = onOrbitActiveChange;
     onBallHitRef.current = onBallHit;
     onEventCompleteRef.current = onEventComplete;
 
@@ -77,21 +83,51 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
         450
       );
 
+      const isPortraitInit = container.clientWidth < container.clientHeight;
       const broadcastPos = new THREE.Vector3(0, 21.0, 27.5);
       const broadcastTarget = new THREE.Vector3(0, 4.5, -12);
-      camera.position.copy(broadcastPos);
-      camera.lookAt(broadcastTarget);
+      const aerialPos = isPortraitInit
+        ? new THREE.Vector3(0, 62.0, 46.0)
+        : new THREE.Vector3(0, 52.0, 40.0);
+      const aerialTarget = new THREE.Vector3(0, 2.0, -2.0);
+
+      camera.position.copy(enteredStadiumRef.current ? broadcastPos : aerialPos);
+      camera.lookAt(enteredStadiumRef.current ? broadcastTarget : aerialTarget);
 
       const controls = new OrbitControls(camera, renderer.domElement);
-      controls.target.copy(broadcastTarget);
+      controls.target.copy(enteredStadiumRef.current ? broadcastTarget : aerialTarget);
       controls.enableDamping = true;
       controls.dampingFactor = 0.08;
       controls.zoomSpeed = 1.25;
+      controls.enablePan = false;
       controls.minPolarAngle = 0.08;
-      controls.maxPolarAngle = Math.PI * 0.45;
+      controls.maxPolarAngle = Math.PI * 0.34; // Keep camera above the stadium rim; never show outer wall
       controls.minDistance = 22; // Both batsmen remain visible at max zoom-in
-      controls.maxDistance = 95; // Full 360-degree stadium aerial zoom-out
-      controls.enabled = freeOrbitRef.current;
+      controls.maxDistance = isPortraitInit ? 80 : 72; // Full stadium visible without becoming tiny
+      controls.enabled = true; // Always allow 360 orbit & zoom
+
+      let orbitIdleTimer: number | null = null;
+      const handleOrbitStart = () => {
+        resettingCamera = false;
+        if (orbitIdleTimer !== null) {
+          window.clearTimeout(orbitIdleTimer);
+          orbitIdleTimer = null;
+        }
+        if (enteredStadiumRef.current) {
+          onOrbitActiveChangeRef.current?.(true);
+        }
+      };
+      const handleOrbitEnd = () => {
+        if (orbitIdleTimer !== null) {
+          window.clearTimeout(orbitIdleTimer);
+        }
+        orbitIdleTimer = window.setTimeout(() => {
+          onOrbitActiveChangeRef.current?.(false);
+          orbitIdleTimer = null;
+        }, 450);
+      };
+      controls.addEventListener("start", handleOrbitStart);
+      controls.addEventListener("end", handleOrbitEnd);
 
       // Bright Daytime & Night Lights
       const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x3b7d26, 1.15);
@@ -414,8 +450,8 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
           }
         }
 
-        // Camera control: keep user's orbited angle when Orbit is turned OFF; reset only on Pitch View click
-        controls.enabled = freeOrbitRef.current;
+        // Camera control: OrbitControls always active unless resetting to Pitch View
+        controls.enabled = !resettingCamera;
         if (resettingCamera) {
           const isPortrait = container.clientWidth < container.clientHeight;
           const targetCamPos = isPortrait
@@ -432,12 +468,27 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
             controls.target.copy(targetLookAt);
             resettingCamera = false;
           }
-        } else if (freeOrbitRef.current) {
+        } else {
           controls.update();
-        } else if (shakeTimer > 0) {
-          shakeTimer -= dt;
-          camera.position.x += (Math.random() - 0.5) * 0.4;
-          camera.position.y += (Math.random() - 0.5) * 0.35;
+          // Keep camera above the stadium rim when outside the bowl so the outer wall is never exposed
+          const horizDist = Math.hypot(camera.position.x, camera.position.z);
+          if (horizDist > 42 && camera.position.y < 23) {
+            camera.position.y = 23;
+            camera.lookAt(controls.target);
+          }
+          // Smoothly enter stadium mode once the user zooms down to stadium level
+          if (!enteredStadiumRef.current) {
+            const dist = camera.position.distanceTo(controls.target);
+            if (dist <= 50 || camera.position.y <= 34) {
+              enteredStadiumRef.current = true;
+              onEnterStadiumRef.current?.();
+            }
+          }
+          if (shakeTimer > 0) {
+            shakeTimer -= dt;
+            camera.position.x += (Math.random() - 0.5) * 0.4;
+            camera.position.y += (Math.random() - 0.5) * 0.35;
+          }
         }
 
         renderer.render(scene, camera);
@@ -456,6 +507,11 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
       return () => {
         window.cancelAnimationFrame(rafId);
         window.removeEventListener("resize", onResize);
+        if (orbitIdleTimer !== null) {
+          window.clearTimeout(orbitIdleTimer);
+        }
+        controls.removeEventListener("start", handleOrbitStart);
+        controls.removeEventListener("end", handleOrbitEnd);
         controls.dispose();
         textures.dispose();
         renderer.dispose();

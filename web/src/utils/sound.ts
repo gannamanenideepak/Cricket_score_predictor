@@ -1,8 +1,17 @@
-// 8-bit Web Audio API synthesizer (no external audio files, default OFF)
+// Procedural Web Audio API Stadium Sound Engine (no external files, default OFF)
+// 3 Crowd Levels for Uppal Stadium (SRH Home Ground):
+//   1. Medium: Continuous buzzing/noisy stadium crowd murmur
+//   2. High (4 / 6): Huge stadium roar, vocal formant shout, clapping & stadium horns
+//   3. Wicket: Wooden stump rattle + shocked gasp + pin-drop silence & low murmur
 
 let audioCtx: AudioContext | null = null;
-let ambientNode: AudioBufferSourceNode | null = null;
+let noiseBuffer: AudioBuffer | null = null;
+
+let ambientSrc: AudioBufferSourceNode | null = null;
+let ambientLfo: OscillatorNode | null = null;
 let ambientGain: GainNode | null = null;
+
+const AMBIENT_BASE_GAIN = 0.085;
 
 function getCtx(): AudioContext | null {
   if (typeof window === "undefined") return null;
@@ -19,16 +28,64 @@ function getCtx(): AudioContext | null {
   return audioCtx;
 }
 
+/**
+ * Generates a 4-second seamless pink-noise buffer (warm, natural crowd/voice spectrum).
+ */
+function getPinkNoiseBuffer(ctx: AudioContext): AudioBuffer {
+  if (noiseBuffer && noiseBuffer.sampleRate === ctx.sampleRate) {
+    return noiseBuffer;
+  }
+  const length = ctx.sampleRate * 4;
+  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+
+  let b0 = 0;
+  let b1 = 0;
+  let b2 = 0;
+  let b3 = 0;
+  let b4 = 0;
+  let b5 = 0;
+  let b6 = 0;
+
+  for (let i = 0; i < length; i++) {
+    const white = Math.random() * 2 - 1;
+    b0 = 0.99886 * b0 + white * 0.0555179;
+    b1 = 0.99332 * b1 + white * 0.0750759;
+    b2 = 0.969 * b2 + white * 0.153852;
+    b3 = 0.8665 * b3 + white * 0.3104856;
+    b4 = 0.55 * b4 + white * 0.5329522;
+    b5 = -0.7616 * b5 - white * 0.016898;
+    const pink = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.11;
+    b6 = white * 0.115926;
+    data[i] = Math.max(-1, Math.min(1, pink));
+  }
+
+  noiseBuffer = buffer;
+  return buffer;
+}
+
+/**
+ * Level 1 (Medium): Continuous buzzing & noisy stadium crowd atmosphere.
+ */
 export function setAmbientCrowd(enabled: boolean): void {
   if (!enabled) {
-    if (ambientNode) {
+    if (ambientSrc) {
       try {
-        ambientNode.stop();
+        ambientSrc.stop();
       } catch {
         // ignore
       }
-      ambientNode.disconnect();
-      ambientNode = null;
+      ambientSrc.disconnect();
+      ambientSrc = null;
+    }
+    if (ambientLfo) {
+      try {
+        ambientLfo.stop();
+      } catch {
+        // ignore
+      }
+      ambientLfo.disconnect();
+      ambientLfo = null;
     }
     if (ambientGain) {
       ambientGain.disconnect();
@@ -37,116 +94,291 @@ export function setAmbientCrowd(enabled: boolean): void {
     return;
   }
 
-  if (ambientNode) return;
+  if (ambientSrc) return;
   const ctx = getCtx();
   if (!ctx) return;
 
-  const bufferSize = ctx.sampleRate * 2;
-  const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-  const data = buffer.getChannelData(0);
-  for (let i = 0; i < bufferSize; i++) {
-    data[i] = (Math.random() * 2 - 1) * 0.25;
-  }
-
   const src = ctx.createBufferSource();
-  src.buffer = buffer;
+  src.buffer = getPinkNoiseBuffer(ctx);
   src.loop = true;
 
-  const filter = ctx.createBiquadFilter();
-  filter.type = "lowpass";
-  filter.frequency.value = 340;
+  // Dual vocal-formant filters for realistic crowd chatter/buzz
+  const lowHum = ctx.createBiquadFilter();
+  lowHum.type = "bandpass";
+  lowHum.frequency.value = 310;
+  lowHum.Q.value = 1.2;
 
-  const gain = ctx.createGain();
-  gain.gain.value = 0.035;
+  const midBuzz = ctx.createBiquadFilter();
+  midBuzz.type = "bandpass";
+  midBuzz.frequency.value = 820;
+  midBuzz.Q.value = 1.5;
 
-  src.connect(filter);
-  filter.connect(gain);
-  gain.connect(ctx.destination);
+  const airLowpass = ctx.createBiquadFilter();
+  airLowpass.type = "lowpass";
+  airLowpass.frequency.value = 1900;
+
+  const masterGain = ctx.createGain();
+  masterGain.gain.setValueAtTime(0.001, ctx.currentTime);
+  masterGain.gain.linearRampToValueAtTime(AMBIENT_BASE_GAIN, ctx.currentTime + 0.6);
+
+  // Subtle LFO so the stadium buzz swells naturally
+  const lfo = ctx.createOscillator();
+  lfo.type = "sine";
+  lfo.frequency.value = 0.28;
+  const lfoDepth = ctx.createGain();
+  lfoDepth.gain.value = 0.015;
+  lfo.connect(lfoDepth);
+  lfoDepth.connect(masterGain.gain);
+
+  src.connect(lowHum);
+  src.connect(midBuzz);
+  lowHum.connect(airLowpass);
+  midBuzz.connect(airLowpass);
+  airLowpass.connect(masterGain);
+  masterGain.connect(ctx.destination);
+
   src.start();
+  lfo.start();
 
-  ambientNode = src;
-  ambientGain = gain;
+  ambientSrc = src;
+  ambientLfo = lfo;
+  ambientGain = masterGain;
 }
 
+/**
+ * Mechanical wooden/metal scoreboard plate clack.
+ */
 export function playCardFlip(enabled: boolean): void {
   if (!enabled) return;
   const ctx = getCtx();
   if (!ctx) return;
 
   const now = ctx.currentTime;
-  const osc = ctx.createOscillator();
+  const src = ctx.createBufferSource();
+  src.buffer = getPinkNoiseBuffer(ctx);
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = "bandpass";
+  filter.frequency.setValueAtTime(950, now);
+  filter.Q.value = 3.2;
+
   const gain = ctx.createGain();
-  osc.type = "square";
-  osc.frequency.setValueAtTime(220, now);
-  osc.frequency.exponentialRampToValueAtTime(95, now + 0.045);
+  gain.gain.setValueAtTime(0.14, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
 
-  gain.gain.setValueAtTime(0.06, now);
-  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
-
-  osc.connect(gain);
+  src.connect(filter);
+  filter.connect(gain);
   gain.connect(ctx.destination);
-  osc.start(now);
-  osc.stop(now + 0.055);
+  src.start(now, Math.random() * 2, 0.05);
 }
 
+/**
+ * Crisp leather-on-willow bat crack.
+ */
 export function playBatCrack(enabled: boolean): void {
   if (!enabled) return;
   const ctx = getCtx();
   if (!ctx) return;
 
   const now = ctx.currentTime;
+
+  // Woody impact thud
   const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
+  const oscGain = ctx.createGain();
   osc.type = "triangle";
-  osc.frequency.setValueAtTime(420, now);
-  osc.frequency.exponentialRampToValueAtTime(110, now + 0.08);
-
-  gain.gain.setValueAtTime(0.18, now);
-  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
-
-  osc.connect(gain);
-  gain.connect(ctx.destination);
+  osc.frequency.setValueAtTime(340, now);
+  osc.frequency.exponentialRampToValueAtTime(85, now + 0.065);
+  oscGain.gain.setValueAtTime(0.24, now);
+  oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+  osc.connect(oscGain);
+  oscGain.connect(ctx.destination);
   osc.start(now);
-  osc.stop(now + 0.095);
+  osc.stop(now + 0.08);
+
+  // Sharp wooden snap transient
+  const snap = ctx.createBufferSource();
+  snap.buffer = getPinkNoiseBuffer(ctx);
+  const snapFilter = ctx.createBiquadFilter();
+  snapFilter.type = "bandpass";
+  snapFilter.frequency.setValueAtTime(1650, now);
+  snapFilter.Q.value = 2.0;
+  const snapGain = ctx.createGain();
+  snapGain.gain.setValueAtTime(0.28, now);
+  snapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+  snap.connect(snapFilter);
+  snapFilter.connect(snapGain);
+  snapGain.connect(ctx.destination);
+  snap.start(now, Math.random() * 2, 0.04);
 }
 
-export function playCrowdCheer(enabled: boolean): void {
+/**
+ * Level 2 (High): Huge Uppal Stadium crowd roar & cheers on a 4 or 6!
+ */
+export function playCrowdCheer(enabled: boolean, intensity: "4" | "6" = "6"): void {
   if (!enabled) return;
   const ctx = getCtx();
   if (!ctx) return;
 
   const now = ctx.currentTime;
-  const notes = [523.25, 659.25, 783.99, 1046.5];
-  notes.forEach((freq, idx) => {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "square";
-    osc.frequency.setValueAtTime(freq, now + idx * 0.06);
-    gain.gain.setValueAtTime(0.045, now + idx * 0.06);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.16);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now + idx * 0.06);
-    osc.stop(now + idx * 0.06 + 0.17);
-  });
+  const isSix = intensity === "6";
+  const duration = isSix ? 3.5 : 2.3;
+  const peakGain = isSix ? 0.42 : 0.28;
+
+  // 1. Massive vocal-formant crowd roar ("OOOOH -> YEAAAH!")
+  const roarSrc = ctx.createBufferSource();
+  roarSrc.buffer = getPinkNoiseBuffer(ctx);
+  roarSrc.loop = true;
+
+  const formant1 = ctx.createBiquadFilter();
+  formant1.type = "bandpass";
+  formant1.frequency.setValueAtTime(420, now);
+  formant1.frequency.exponentialRampToValueAtTime(isSix ? 1050 : 880, now + 0.45);
+  formant1.frequency.exponentialRampToValueAtTime(520, now + duration);
+  formant1.Q.value = 1.1;
+
+  const formant2 = ctx.createBiquadFilter();
+  formant2.type = "bandpass";
+  formant2.frequency.setValueAtTime(1100, now);
+  formant2.frequency.exponentialRampToValueAtTime(isSix ? 1950 : 1600, now + 0.35);
+  formant2.Q.value = 1.6;
+
+  const roarGain = ctx.createGain();
+  roarGain.gain.setValueAtTime(0.001, now);
+  roarGain.gain.linearRampToValueAtTime(peakGain, now + 0.22);
+  if (isSix) {
+    // Second celebratory wave swell for a huge 6
+    roarGain.gain.linearRampToValueAtTime(peakGain * 0.72, now + 1.0);
+    roarGain.gain.linearRampToValueAtTime(peakGain * 0.92, now + 1.45);
+  }
+  roarGain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+  roarSrc.connect(formant1);
+  roarSrc.connect(formant2);
+  formant1.connect(roarGain);
+  formant2.connect(roarGain);
+  roarGain.connect(ctx.destination);
+
+  roarSrc.start(now, Math.random() * 1.5);
+  roarSrc.stop(now + duration + 0.05);
+
+  // 2. Staggered crowd clapping transients
+  const clapCount = isSix ? 16 : 9;
+  for (let i = 0; i < clapCount; i++) {
+    const t = now + 0.18 + i * (isSix ? 0.16 : 0.18) + (Math.random() - 0.5) * 0.06;
+    const clap = ctx.createBufferSource();
+    clap.buffer = getPinkNoiseBuffer(ctx);
+    const cf = ctx.createBiquadFilter();
+    cf.type = "bandpass";
+    cf.frequency.value = 1900 + Math.random() * 700;
+    cf.Q.value = 1.8;
+    const cg = ctx.createGain();
+    cg.gain.setValueAtTime(0.09, t);
+    cg.gain.exponentialRampToValueAtTime(0.001, t + 0.032);
+    clap.connect(cf);
+    cf.connect(cg);
+    cg.connect(ctx.destination);
+    clap.start(t, Math.random() * 2, 0.038);
+  }
+
+  // 3. Distant stadium horn swell on a Six
+  if (isSix) {
+    [261.63, 392.0].forEach((freq) => {
+      const horn = ctx.createOscillator();
+      horn.type = "sawtooth";
+      horn.frequency.setValueAtTime(freq, now + 0.15);
+      const hf = ctx.createBiquadFilter();
+      hf.type = "lowpass";
+      hf.frequency.value = 620;
+      const hg = ctx.createGain();
+      hg.gain.setValueAtTime(0.001, now + 0.15);
+      hg.gain.linearRampToValueAtTime(0.022, now + 0.45);
+      hg.gain.exponentialRampToValueAtTime(0.001, now + 1.5);
+      horn.connect(hf);
+      hf.connect(hg);
+      hg.connect(ctx.destination);
+      horn.start(now + 0.15);
+      horn.stop(now + 1.55);
+    });
+  }
+
+  // Swell ambient stadium bed during the cheer
+  if (ambientGain) {
+    ambientGain.gain.cancelScheduledValues(now);
+    ambientGain.gain.setValueAtTime(ambientGain.gain.value, now);
+    ambientGain.gain.linearRampToValueAtTime(AMBIENT_BASE_GAIN * 1.9, now + 0.3);
+    ambientGain.gain.linearRampToValueAtTime(AMBIENT_BASE_GAIN, now + duration);
+  }
 }
 
+/**
+ * Level 3 (Wicket): Stump rattle + shocked crowd gasp + pin-drop silence & low murmur.
+ */
 export function playWicketStumps(enabled: boolean): void {
   if (!enabled) return;
   const ctx = getCtx();
   if (!ctx) return;
 
   const now = ctx.currentTime;
-  [180, 140, 105].forEach((freq, i) => {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "sawtooth";
-    osc.frequency.setValueAtTime(freq, now + i * 0.045);
-    gain.gain.setValueAtTime(0.07, now + i * 0.045);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.045 + 0.07);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now + i * 0.045);
-    osc.stop(now + i * 0.045 + 0.08);
+
+  // 1. Realistic wooden stump clatter (3 rapid knocks)
+  [0, 0.042, 0.092].forEach((offset, i) => {
+    const t = now + offset;
+    const knock = ctx.createBufferSource();
+    knock.buffer = getPinkNoiseBuffer(ctx);
+    const kf = ctx.createBiquadFilter();
+    kf.type = "bandpass";
+    kf.frequency.setValueAtTime(1250 - i * 220, t);
+    kf.Q.value = 3.5;
+    const kg = ctx.createGain();
+    kg.gain.setValueAtTime(0.26 - i * 0.05, t);
+    kg.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
+    knock.connect(kf);
+    kf.connect(kg);
+    kg.connect(ctx.destination);
+    knock.start(t, Math.random() * 2, 0.06);
   });
+
+  // 2. Brief shocked crowd gasp ("Ooooh...")
+  const gaspSrc = ctx.createBufferSource();
+  gaspSrc.buffer = getPinkNoiseBuffer(ctx);
+  const gaspFilter = ctx.createBiquadFilter();
+  gaspFilter.type = "bandpass";
+  gaspFilter.frequency.setValueAtTime(760, now + 0.05);
+  gaspFilter.frequency.exponentialRampToValueAtTime(280, now + 0.55);
+  gaspFilter.Q.value = 2.2;
+  const gaspGain = ctx.createGain();
+  gaspGain.gain.setValueAtTime(0.001, now + 0.05);
+  gaspGain.gain.linearRampToValueAtTime(0.16, now + 0.14);
+  gaspGain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+  gaspSrc.connect(gaspFilter);
+  gaspFilter.connect(gaspGain);
+  gaspGain.connect(ctx.destination);
+  gaspSrc.start(now + 0.05, Math.random() * 1.5, 0.62);
+
+  // 3. Pin-drop silence in the Uppal stands, followed by a hushed low murmur
+  if (ambientGain) {
+    ambientGain.gain.cancelScheduledValues(now);
+    ambientGain.gain.setValueAtTime(ambientGain.gain.value, now);
+    // Drop to near-zero pin-drop silence
+    ambientGain.gain.linearRampToValueAtTime(0.004, now + 0.35);
+    // Hold stunned silence for ~2 seconds
+    ambientGain.gain.setValueAtTime(0.004, now + 2.35);
+    // Slowly recover back to medium stadium buzz
+    ambientGain.gain.linearRampToValueAtTime(AMBIENT_BASE_GAIN, now + 4.4);
+  } else {
+    // Even if ambient wasn't active, play a very faint stunned murmur during the silence
+    const murmur = ctx.createBufferSource();
+    murmur.buffer = getPinkNoiseBuffer(ctx);
+    const mf = ctx.createBiquadFilter();
+    mf.type = "lowpass";
+    mf.frequency.value = 240;
+    const mg = ctx.createGain();
+    mg.gain.setValueAtTime(0.001, now + 0.5);
+    mg.gain.linearRampToValueAtTime(0.016, now + 1.4);
+    mg.gain.exponentialRampToValueAtTime(0.001, now + 3.0);
+    murmur.connect(mf);
+    mf.connect(mg);
+    mg.connect(ctx.destination);
+    murmur.start(now + 0.5, 0, 2.55);
+  }
 }
