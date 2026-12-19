@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field, model_validator
 from api.predictor import (
     FORMATS,
     ModelNotFoundError,
+    get_algorithm_comparison,
     get_all_metrics,
     predict_match_score,
 )
@@ -108,6 +109,12 @@ def read_metrics():
         return get_all_metrics()
     except ModelNotFoundError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/comparison")
+def read_comparison():
+    """Return offline ML algorithm benchmark comparison across IPL, T20I, and ODI."""
+    return get_algorithm_comparison()
 
 
 @app.post("/predict")

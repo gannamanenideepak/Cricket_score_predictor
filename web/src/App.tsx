@@ -12,9 +12,12 @@ import {
   validateMatchInput,
 } from "./types/cricket";
 import { ApiError, fetchMetrics, pingHealth, predictScore } from "./api/client";
-import { MatchEventType, StadiumScene3D, StadiumSceneHandle } from "./voxel/StadiumScene3D";
+import { MatchEventType, StadiumScene3D, StadiumSceneHandle, WicketKind } from "./voxel/StadiumScene3D";
 import { Hotbar } from "./components/Hotbar";
 import { ProjectInfoModal } from "./components/ProjectInfoModal";
+import { AnalyticsModal } from "./components/AnalyticsModal";
+import { LbwQuizModal } from "./components/LbwQuizModal";
+import { RealCricketMode } from "./components/RealCricketMode";
 import {
   playBatCrack,
   playCardFlip,
@@ -42,14 +45,16 @@ function getInitialReducedMotion(): boolean {
 }
 
 function advanceCricketOvers(overs: number): number {
-  const completed = Math.floor(overs);
-  const ball = Math.round((overs - completed) * 10);
+  const safeOvers = Number.isFinite(overs) && overs >= 0 ? overs : 0;
+  const completed = Math.floor(safeOvers);
+  const ball = Math.round((safeOvers - completed) * 10);
   if (ball >= 5) return completed + 1;
   return Number(`${completed}.${ball + 1}`);
 }
 
 export default function App() {
   const sceneRef = useRef<StadiumSceneHandle | null>(null);
+  const audioTimerRef = useRef<number | null>(null);
 
   const [format, setFormat] = useState<CricketFormat>("ipl");
   const [initialSample, setInitialSample] = useState<MatchInput>(() => ({
@@ -60,6 +65,8 @@ export default function App() {
     non_striker: 24,
   }));
   const [input, setInput] = useState<MatchInput>(() => initialSample);
+  const inputRef = useRef<MatchInput>(input);
+  inputRef.current = input;
   const [isSampleMatch, setIsSampleMatch] = useState(true);
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
 
@@ -67,7 +74,7 @@ export default function App() {
   const [enteredStadium, setEnteredStadium] = useState<boolean>(false);
   const [isOrbiting, setIsOrbiting] = useState<boolean>(false);
   const [autoPlay, setAutoPlay] = useState<boolean>(false);
-  const [controlsOpen, setControlsOpen] = useState<boolean>(true);
+  const [simulateOpen, setSimulateOpen] = useState<boolean>(false);
   const [soundOn, setSoundOn] = useState<boolean>(getInitialSound);
   const [reducedMotion] = useState<boolean>(getInitialReducedMotion);
 
@@ -92,6 +99,9 @@ export default function App() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [resultExpanded, setResultExpanded] = useState<boolean>(false);
   const [infoOpen, setInfoOpen] = useState<boolean>(false);
+  const [analyticsOpen, setAnalyticsOpen] = useState<boolean>(false);
+  const [lbwQuizOpen, setLbwQuizOpen] = useState<boolean>(false);
+  const [realCricketOpen, setRealCricketOpen] = useState<boolean>(false);
 
   const [metrics, setMetrics] = useState<AllMetricsResponse>(FALLBACK_METRICS);
   const [metricsSource, setMetricsSource] = useState<"live" | "saved">("saved");
@@ -148,50 +158,108 @@ export default function App() {
 
   const errors = useMemo(() => validateMatchInput(format, input), [format, input]);
 
+  const scheduleAudio = useCallback((fn: () => void, delayMs = 1450) => {
+    if (audioTimerRef.current !== null) {
+      window.clearTimeout(audioTimerRef.current);
+    }
+    audioTimerRef.current = window.setTimeout(() => {
+      audioTimerRef.current = null;
+      fn();
+    }, delayMs);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (audioTimerRef.current !== null) {
+        window.clearTimeout(audioTimerRef.current);
+      }
+    };
+  }, []);
+
   const triggerMatchEvent = useCallback(
-    (ev: MatchEventType) => {
+    (ev: MatchEventType, wicketMode?: WicketKind) => {
+      const maxOvers = FORMAT_CONFIG[format].maxOvers;
+      const cur = inputRef.current;
+      const inningsOver =
+        (Number.isFinite(cur.wickets) && cur.wickets >= 10) ||
+        (Number.isFinite(cur.overs) && cur.overs >= maxOvers);
+
+      if (
+        inningsOver &&
+        (ev === "4" || ev === "6" || ev === "wicket" || ev === "dot" || ev === "bowl")
+      ) {
+        setAutoPlay(false);
+        return;
+      }
+
       setIsSampleMatch(false);
-      sceneRef.current?.playEvent(ev);
+      sceneRef.current?.playEvent(ev, wicketMode);
+      const isInningsDone = (prev: MatchInput) =>
+        (Number.isFinite(prev.wickets) && prev.wickets >= 10) ||
+        (Number.isFinite(prev.overs) && prev.overs >= maxOvers);
+
       if (ev === "4" || ev === "6") {
         const runsAdd = ev === "6" ? 6 : 4;
-        setInput((prev) => ({
-          ...prev,
-          runs: prev.runs + runsAdd,
-          striker: prev.striker + runsAdd,
-          overs: Math.min(FORMAT_CONFIG[format].maxOvers, advanceCricketOvers(prev.overs)),
-        }));
-        // Sync crowd roar with the ball reaching the bat (~0.9s)
-        window.setTimeout(() => {
+        setInput((prev) => {
+          if (isInningsDone(prev)) return prev;
+          const safeRuns = Number.isFinite(prev.runs) ? prev.runs : 0;
+          const safeStriker = Number.isFinite(prev.striker) ? prev.striker : 0;
+          return {
+            ...prev,
+            runs: safeRuns + runsAdd,
+            striker: safeStriker + runsAdd,
+            overs: Math.min(maxOvers, advanceCricketOvers(prev.overs)),
+          };
+        });
+        // Sync crowd roar with the ball reaching the bat (~1.45s)
+        scheduleAudio(() => {
           playCrowdCheer(soundOn, ev === "6" ? "6" : "4");
-        }, 900);
+        }, 1450);
       } else if (ev === "wicket") {
-        setInput((prev) => ({
-          ...prev,
-          wickets: Math.min(10, prev.wickets + 1),
-          striker: 0,
-          overs: Math.min(FORMAT_CONFIG[format].maxOvers, advanceCricketOvers(prev.overs)),
-        }));
-        // Sync stump rattle + pin-drop silence with the ball hitting the stumps (~0.9s)
-        window.setTimeout(() => {
+        setInput((prev) => {
+          if (isInningsDone(prev)) return prev;
+          const safeWickets = Number.isFinite(prev.wickets) ? prev.wickets : 0;
+          return {
+            ...prev,
+            wickets: Math.min(10, safeWickets + 1),
+            striker: 0,
+            overs: Math.min(maxOvers, advanceCricketOvers(prev.overs)),
+          };
+        });
+        // Sync stump rattle + pin-drop silence with the ball hitting the stumps (~1.45s)
+        scheduleAudio(() => {
           playWicketStumps(soundOn);
-        }, 900);
+        }, 1450);
+      } else if (ev === "dot") {
+        setInput((prev) => {
+          if (isInningsDone(prev)) return prev;
+          return {
+            ...prev,
+            overs: Math.min(maxOvers, advanceCricketOvers(prev.overs)),
+          };
+        });
       } else if (ev === "bowl") {
         const runsAdd = Math.random() > 0.5 ? 1 : 0;
-        setInput((prev) => ({
-          ...prev,
-          runs: prev.runs + runsAdd,
-          striker: prev.striker + runsAdd,
-          overs: Math.min(FORMAT_CONFIG[format].maxOvers, advanceCricketOvers(prev.overs)),
-        }));
+        setInput((prev) => {
+          if (isInningsDone(prev)) return prev;
+          const safeRuns = Number.isFinite(prev.runs) ? prev.runs : 0;
+          const safeStriker = Number.isFinite(prev.striker) ? prev.striker : 0;
+          return {
+            ...prev,
+            runs: safeRuns + runsAdd,
+            striker: safeStriker + runsAdd,
+            overs: Math.min(maxOvers, advanceCricketOvers(prev.overs)),
+          };
+        });
       }
     },
-    [format, soundOn]
+    [format, soundOn, scheduleAudio]
   );
 
   // Auto-Play Match Loop
   useEffect(() => {
     if (!autoPlay) return;
-    const events: MatchEventType[] = ["bowl", "4", "bowl", "6", "run", "wicket"];
+    const events: MatchEventType[] = ["bowl", "dot", "4", "discuss", "6", "run", "wicket"];
     let idx = 0;
     const id = window.setInterval(() => {
       triggerMatchEvent(events[idx % events.length]);
@@ -234,13 +302,13 @@ export default function App() {
 
     if (preset.mood === "collapse") {
       sceneRef.current?.playEvent("wicket");
-      window.setTimeout(() => playWicketStumps(soundOn), 900);
+      scheduleAudio(() => playWicketStumps(soundOn), 1450);
     } else if (preset.mood === "explosive") {
       sceneRef.current?.playEvent("6");
-      window.setTimeout(() => playCrowdCheer(soundOn, "6"), 900);
+      scheduleAudio(() => playCrowdCheer(soundOn, "6"), 1450);
     } else if (preset.mood === "boundary") {
       sceneRef.current?.playEvent("4");
-      window.setTimeout(() => playCrowdCheer(soundOn, "4"), 900);
+      scheduleAudio(() => playCrowdCheer(soundOn, "4"), 1450);
     } else {
       sceneRef.current?.playEvent("bowl");
     }
@@ -297,13 +365,13 @@ export default function App() {
       const par = FORMAT_CONFIG[format].parScore;
       if (input.wickets >= 5 || res.predicted < par - 25) {
         sceneRef.current?.playEvent("wicket");
-        window.setTimeout(() => playWicketStumps(soundOn), 900);
+        scheduleAudio(() => playWicketStumps(soundOn), 1450);
       } else if (res.predicted >= par + 25) {
         sceneRef.current?.playEvent("6");
-        window.setTimeout(() => playCrowdCheer(soundOn, "6"), 900);
+        scheduleAudio(() => playCrowdCheer(soundOn, "6"), 1450);
       } else if (res.predicted >= par) {
         sceneRef.current?.playEvent("4");
-        window.setTimeout(() => playCrowdCheer(soundOn, "4"), 900);
+        scheduleAudio(() => playCrowdCheer(soundOn, "4"), 1450);
       } else {
         sceneRef.current?.playEvent("bowl");
       }
@@ -335,6 +403,8 @@ export default function App() {
         isNight={isNight}
         enteredStadium={enteredStadium}
         reducedMotion={reducedMotion}
+        overs={input.overs}
+        format={format}
         onEnterStadium={handleEnterStadium}
         onOrbitActiveChange={setIsOrbiting}
         onBallHit={handleBallHit}
@@ -497,6 +567,30 @@ export default function App() {
               className="flex h-8 items-center justify-center border-2 border-[#4ade80]/80 bg-[#0e1410]/85 px-2 font-pixel text-[7px] text-emerald-300 backdrop-blur-md hover:bg-[#1a221c] focus:outline-none focus:ring-2 focus:ring-yellow-400"
             >
               Pitch View
+            </button>
+            <button
+              type="button"
+              onClick={() => setAnalyticsOpen(true)}
+              title="ML Comparison & Match Analytics"
+              className="flex h-8 items-center justify-center border-2 border-sky-400/80 bg-[#0e1410]/85 px-2 font-pixel text-[7px] text-sky-300 backdrop-blur-md hover:bg-[#1a221c] focus:outline-none focus:ring-2 focus:ring-yellow-400"
+            >
+              Analytics
+            </button>
+            <button
+              type="button"
+              onClick={() => setLbwQuizOpen(true)}
+              title="LBW Umpire Quiz (Fast & Spin)"
+              className="flex h-8 items-center justify-center border-2 border-amber-400/80 bg-[#0e1410]/85 px-2 font-pixel text-[7px] text-amber-300 backdrop-blur-md hover:bg-[#1a221c] focus:outline-none focus:ring-2 focus:ring-yellow-400"
+            >
+              LBW
+            </button>
+            <button
+              type="button"
+              onClick={() => setRealCricketOpen(true)}
+              title="Play Real Cricket (Batting Mode)"
+              className="flex h-8 items-center justify-center border-2 border-orange-500 bg-orange-950/90 px-2 font-pixel text-[7px] text-orange-200 backdrop-blur-md hover:bg-orange-900 focus:outline-none focus:ring-2 focus:ring-yellow-400"
+            >
+              Play
             </button>
               <button
                 type="button"
@@ -684,7 +778,112 @@ export default function App() {
       </motion.div>
       )}
 
-      {/* BOTTOM COLLAPSIBLE MATCH EVENT BAR + INVENTORY HOTBAR (slides DOWN smoothly while orbiting) */}
+      {/* LEFT SIMULATE PANEL (collapsible, slides LEFT smoothly while orbiting) */}
+      {enteredStadium && (
+      <motion.div
+        initial={reducedMotion ? false : { x: -120, opacity: 0 }}
+        animate={{
+          x: isOrbiting ? -260 : 0,
+          opacity: isOrbiting ? 0 : 1,
+        }}
+        transition={{ duration: reducedMotion ? 0 : 0.3, ease: [0.22, 1, 0.36, 1] }}
+        className={`absolute left-2.5 top-32 z-30 w-44 sm:left-4 sm:top-28 ${
+          isOrbiting ? "pointer-events-none" : ""
+        }`}
+      >
+        <button
+          type="button"
+          onClick={() => setSimulateOpen((o) => !o)}
+          className="flex w-full items-center justify-between border-2 border-[#5c3d22] bg-[#0e1410]/90 px-2.5 py-1.5 font-pixel text-[8px] text-yellow-300 shadow-md backdrop-blur-md hover:bg-[#1a221c]"
+        >
+          <span>Simulate</span>
+          <span>{simulateOpen ? "▲" : "▼"}</span>
+        </button>
+        {simulateOpen && (
+          <div className="mt-1 flex flex-col gap-1.5 border-2 border-[#5c3d22] bg-[#0e1410]/92 p-2 shadow-xl backdrop-blur-md">
+            <div className="grid grid-cols-2 gap-1">
+              <button
+                type="button"
+                onClick={() => triggerMatchEvent("bowl")}
+                className="border border-[#4b554e] bg-[#242925] px-1.5 py-1 font-pixel text-[7px] text-white hover:bg-[#333c35]"
+              >
+                Bowl
+              </button>
+              <button
+                type="button"
+                onClick={() => triggerMatchEvent("dot")}
+                className="border border-slate-500/70 bg-slate-900/80 px-1.5 py-1 font-pixel text-[7px] text-slate-200 hover:bg-slate-800"
+              >
+                Dot Ball
+              </button>
+              <button
+                type="button"
+                onClick={() => triggerMatchEvent("4")}
+                className="border border-emerald-500/70 bg-emerald-950/80 px-1.5 py-1 font-pixel text-[7px] text-emerald-300 hover:bg-emerald-900"
+              >
+                Trigger 4
+              </button>
+              <button
+                type="button"
+                onClick={() => triggerMatchEvent("6")}
+                className="border border-yellow-400/70 bg-amber-950/80 px-1.5 py-1 font-pixel text-[7px] text-yellow-300 hover:bg-amber-900"
+              >
+                Trigger 6
+              </button>
+              <button
+                type="button"
+                onClick={() => triggerMatchEvent("discuss")}
+                className="col-span-2 border border-sky-500/70 bg-sky-950/80 px-1.5 py-1 font-pixel text-[7px] text-sky-300 hover:bg-sky-900"
+              >
+                Huddle
+              </button>
+            </div>
+            <div className="border-t border-[#3a423c] pt-1.5">
+              <p className="mb-1 font-pixel text-[7px] text-red-300">Trigger Wicket</p>
+              <div className="grid grid-cols-2 gap-1">
+                <button
+                  type="button"
+                  onClick={() => triggerMatchEvent("wicket")}
+                  className="col-span-2 border border-red-500/70 bg-red-950/80 px-1.5 py-1 font-pixel text-[7px] text-red-200 hover:bg-red-900"
+                >
+                  Random
+                </button>
+                <button
+                  type="button"
+                  onClick={() => triggerMatchEvent("wicket", "bowled")}
+                  className="border border-red-500/60 bg-red-950/60 px-1.5 py-1 font-pixel text-[7px] text-red-300 hover:bg-red-900"
+                >
+                  Bowled
+                </button>
+                <button
+                  type="button"
+                  onClick={() => triggerMatchEvent("wicket", "keeper_catch")}
+                  className="border border-red-500/60 bg-red-950/60 px-1.5 py-1 font-pixel text-[7px] text-red-300 hover:bg-red-900"
+                >
+                  Keeper Catch
+                </button>
+                <button
+                  type="button"
+                  onClick={() => triggerMatchEvent("wicket", "fielder_catch")}
+                  className="border border-red-500/60 bg-red-950/60 px-1.5 py-1 font-pixel text-[7px] text-red-300 hover:bg-red-900"
+                >
+                  Catch
+                </button>
+                <button
+                  type="button"
+                  onClick={() => triggerMatchEvent("wicket", "run_out")}
+                  className="border border-red-500/60 bg-red-950/60 px-1.5 py-1 font-pixel text-[7px] text-red-300 hover:bg-red-900"
+                >
+                  Run Out
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </motion.div>
+      )}
+
+      {/* BOTTOM AUTO-PLAY BUTTON + INVENTORY HOTBAR (slides DOWN smoothly while orbiting) */}
       {enteredStadium && (
       <motion.div
         initial={reducedMotion ? false : { y: 120, opacity: 0 }}
@@ -697,59 +896,20 @@ export default function App() {
           isOrbiting ? "pointer-events-none" : ""
         }`}
       >
-        {/* Match Event Test Bar (collapsible) */}
-        <div className="mb-1 flex flex-wrap items-center justify-center gap-1 px-2">
+        {/* Auto-Play Match Toggle */}
+        <div className="mb-1 flex items-center justify-center px-2">
           <button
             type="button"
-            onClick={() => setControlsOpen((o) => !o)}
-            className="border-2 border-[#5c3d22] bg-[#0e1410]/85 px-2 py-1 font-pixel text-[7px] text-yellow-300 backdrop-blur-md hover:bg-[#1a221c]"
+            onClick={() => setAutoPlay((a) => !a)}
+            aria-pressed={autoPlay}
+            className={`border-2 px-3 py-1 font-pixel text-[7px] backdrop-blur-md ${
+              autoPlay
+                ? "border-yellow-400 bg-yellow-400 text-black"
+                : "border-[#5c3d22] bg-[#0e1410]/85 text-sky-300 hover:bg-[#1a221c]"
+            }`}
           >
-            Match Controls {controlsOpen ? "▼" : "▲"}
+            {autoPlay ? "Stop Auto" : "Auto-Play Match"}
           </button>
-          {controlsOpen && (
-            <div className="flex flex-wrap items-center justify-center gap-1 border-2 border-[#5c3d22] bg-[#0e1410]/85 p-1 backdrop-blur-md">
-              <button
-                type="button"
-                onClick={() => triggerMatchEvent("bowl")}
-                className="border border-[#4b554e] bg-[#242925] px-2 py-1 font-pixel text-[7px] text-white hover:bg-[#333c35]"
-              >
-                Bowl Ball
-              </button>
-              <button
-                type="button"
-                onClick={() => triggerMatchEvent("4")}
-                className="border border-emerald-500/70 bg-emerald-950/80 px-2 py-1 font-pixel text-[7px] text-emerald-300 hover:bg-emerald-900"
-              >
-                Trigger 4
-              </button>
-              <button
-                type="button"
-                onClick={() => triggerMatchEvent("6")}
-                className="border border-yellow-400/70 bg-amber-950/80 px-2 py-1 font-pixel text-[7px] text-yellow-300 hover:bg-amber-900"
-              >
-                Trigger 6
-              </button>
-              <button
-                type="button"
-                onClick={() => triggerMatchEvent("wicket")}
-                className="border border-red-500/70 bg-red-950/80 px-2 py-1 font-pixel text-[7px] text-red-300 hover:bg-red-900"
-              >
-                Trigger Wicket
-              </button>
-              <button
-                type="button"
-                onClick={() => setAutoPlay((a) => !a)}
-                aria-pressed={autoPlay}
-                className={`border px-2 py-1 font-pixel text-[7px] ${
-                  autoPlay
-                    ? "border-yellow-400 bg-yellow-400 text-black"
-                    : "border-[#4b554e] bg-[#242925] text-sky-300 hover:bg-[#333c35]"
-                }`}
-              >
-                {autoPlay ? "Stop Auto" : "Auto-Play Match"}
-              </button>
-            </div>
-          )}
         </div>
 
         {/* Inventory Hotbar */}
@@ -782,6 +942,50 @@ export default function App() {
           />
         )}
       </AnimatePresence>
+
+      {/* ML COMPARISON & ANALYTICS MODAL */}
+      <AnimatePresence>
+        {analyticsOpen && (
+          <AnalyticsModal
+            format={format}
+            input={input}
+            prediction={
+              prediction ?? {
+                predicted: input.runs + 30,
+                min_score: input.runs + 20,
+                max_score: input.runs + 40,
+                crr: 8.5,
+                crr_projection: 170,
+                remaining_overs: 5,
+                remaining_runs: 30,
+                balls_left: 30,
+                runs_per_remaining_over: 6.0,
+              }
+            }
+            metrics={metrics}
+            reducedMotion={reducedMotion}
+            onClose={() => setAnalyticsOpen(false)}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* LBW QUIZ (FAST & SPIN) */}
+      <AnimatePresence>
+        {lbwQuizOpen && (
+          <LbwQuizModal
+            reducedMotion={reducedMotion}
+            onClose={() => setLbwQuizOpen(false)}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* PLAY REAL CRICKET (BATTING MODE, SEPARATE CAMERA & GRAPHICS) */}
+      {realCricketOpen && (
+        <RealCricketMode
+          reducedMotion={reducedMotion}
+          onClose={() => setRealCricketOpen(false)}
+        />
+      )}
     </div>
   );
 }

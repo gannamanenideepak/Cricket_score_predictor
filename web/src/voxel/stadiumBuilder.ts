@@ -25,7 +25,7 @@ export interface StadiumBuild {
   leftStumps: StumpSet;
   rightStumps: StumpSet;
   updateScoreboard: (state: ScoreboardState) => void;
-  updateCrowd: (time: number, excitement: number) => void;
+  updateCrowd: (time: number, excitement: number, wicketCelebrate?: boolean) => void;
   updateAtmosphere: (time: number, isNight: boolean) => void;
   resetStumps: () => void;
   scatterLeftStumps: () => void;
@@ -136,34 +136,37 @@ export function buildVoxelStadium(
     return im;
   };
 
-  // 1. OVAL FIELD + THIN FLAT DECAL BOUNDARY LINE & 30-YARD CIRCLE
+  // 1. CIRCULAR FIELD + THIN FLAT DECAL BOUNDARY LINE & 30-YARD CIRCLE
   const unitGeo = new THREE.BoxGeometry(1, 1, 1);
   const grassPositions: Array<[number, number, number]> = [];
   const limePositions: Array<[number, number, number]> = [];
 
-  const RX = 42;
-  const RZ = 30;
-  for (let x = -RX; x <= RX; x++) {
-    for (let z = -RZ; z <= RZ; z++) {
-      const d = (x * x) / (RX * RX) + (z * z) / (RZ * RZ);
-      if (d > 1.0) continue;
+  const R = 48;
+  const RX = R;
+  const RZ = R;
+  const tier1Start = R + 2.0;
 
-      const stripe = Math.floor((x + 100) / 4) % 2 === 0;
-      if (stripe) grassPositions.push([x, -0.5, z]);
-      else limePositions.push([x, -0.5, z]);
+  for (let x = -(R + 3); x <= R + 3; x++) {
+    for (let z = -(R + 3); z <= R + 3; z++) {
+      const r = Math.hypot(x, z);
+      if (r <= tier1Start + 0.5) {
+        const stripe = Math.floor((x + 100) / 4) % 2 === 0;
+        if (stripe) grassPositions.push([x, -0.5, z]);
+        else limePositions.push([x, -0.5, z]);
+      }
     }
   }
   root.add(makeInstanced(unitGeo, grassMat, grassPositions));
   root.add(makeInstanced(unitGeo, limeMat, limePositions));
 
-  // Very thin (~0.25 block wide) flat decal BLUE boundary line ~2 blocks of open grass in FRONT of ad boards
+  // Very thin (~0.25 block wide) flat decal BLUE boundary line ~2.44 blocks of open grass in FRONT of ad boards
   const boundaryLineGeo = new THREE.RingGeometry(0.976, 0.985, 96);
   boundaryLineGeo.rotateX(-Math.PI / 2);
   const boundaryLine = new THREE.Mesh(
     boundaryLineGeo,
     new THREE.MeshBasicMaterial({ color: 0x2563eb })
   );
-  boundaryLine.scale.set(RX - 3.6, 1, RZ - 3.2);
+  boundaryLine.scale.set(R - 1.0, 1, R - 1.0);
   boundaryLine.position.y = 0.025;
   root.add(boundaryLine);
 
@@ -174,7 +177,7 @@ export function buildVoxelStadium(
     circleDecalGeo,
     new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.78 })
   );
-  circleDecal.scale.set(20.5, 1, 11.5);
+  circleDecal.scale.set(21.5, 1, 21.5);
   circleDecal.position.y = 0.025;
   root.add(circleDecal);
 
@@ -199,14 +202,30 @@ export function buildVoxelStadium(
   const rightStumps = createStumpSet(10.5, oakMat, whiteMat);
   root.add(leftStumps.group, rightStumps.group);
 
-  // 3. 26 WIDE, TALL FAN-ARMY AD BOARDS ALL AROUND THE 360° OVAL
+  // 3. WIDE, TALL FAN-ARMY AD BOARDS ALL AROUND THE 360° CIRCLE (leaving bays for Sight Screens & Dugouts)
   const adGeo = new THREE.BoxGeometry(6.6, 1.95, 0.42);
-  const adCount = 26;
-  const adRx = RX - 1.4;
-  const adRz = RZ - 1.2;
+  const adCount = 32;
+  const adRx = tier1Start - 1.05;
+  const adRz = tier1Start - 1.05;
+  const srhAngle = Math.PI * 1.28;
+  const rcbAngle = Math.PI * 1.72;
+  const angleDist = (a: number, b: number) =>
+    Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
   for (let i = 0; i < adCount; i++) {
-    const angle = (i / adCount) * Math.PI * 2;
+    let angle = (i / adCount) * Math.PI * 2;
+    // Leave clean bays at both pitch ends (+X and -X) for Black Sight Screens AND for SRH/RCB Dugouts
+    if (
+      Math.abs(Math.sin(angle)) < 0.15 ||
+      angleDist(angle, srhAngle) < 0.19 ||
+      angleDist(angle, rcbAngle) < 0.15
+    ) {
+      continue;
+    }
+    // Offset the 4 boards adjacent to the sight-screen bays (i = 1, 15, 17, 31) for a ~1-block gap
+    if (i === 1 || i === 17) angle += 0.03;
+    else if (i === 15 || i === 31) angle -= 0.03;
+
     const ax = Math.cos(angle) * adRx;
     const az = -Math.sin(angle) * adRz;
     const nx = -Math.cos(angle) / adRx;
@@ -222,6 +241,60 @@ export function buildVoxelStadium(
     board.receiveShadow = true;
     root.add(board);
   }
+
+  // 3A. CRICKET SIGHT SCREENS ("BLACK SCREENS") AT BOTH ENDS OF THE PITCH (+X and -X)
+  const sightScreenBlackMat = new THREE.MeshLambertMaterial({ color: 0x090b0f });
+  const buildSightScreen = (xPos: number, facingSign: 1 | -1) => {
+    const ss = new THREE.Group();
+    ss.position.set(xPos, 0, 0);
+
+    // Main matte-black screen panel (13 blocks wide in Z, 7.2 blocks tall)
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(0.45, 7.2, 13.0), sightScreenBlackMat);
+    panel.position.set(0, 3.6, 0);
+    panel.castShadow = true;
+    panel.receiveShadow = true;
+    ss.add(panel);
+
+    // Dark charcoal outer frame (top, left, right)
+    const topFrame = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.35, 13.4), charcoalMat);
+    topFrame.position.set(0, 7.35, 0);
+    const leftPost = new THREE.Mesh(new THREE.BoxGeometry(0.6, 7.5, 0.4), charcoalMat);
+    leftPost.position.set(0, 3.75, -6.65);
+    const rightPost = new THREE.Mesh(new THREE.BoxGeometry(0.6, 7.5, 0.4), charcoalMat);
+    rightPost.position.set(0, 3.75, 6.65);
+    ss.add(topFrame, leftPost, rightPost);
+
+    // Rear steel support pillars (tucked underneath clothRamp)
+    [-4.5, 0, 4.5].forEach((zOff) => {
+      const strut = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.0, 0.35), steelMat);
+      strut.position.set(-facingSign * 0.65, 0.5, zOff);
+      ss.add(strut);
+    });
+
+    // Matte-black bay floor cover behind the boundary line (matching 13.4 screen width)
+    const bayFloorCover = new THREE.Mesh(
+      new THREE.BoxGeometry(4.25, 0.08, 13.4),
+      sightScreenBlackMat
+    );
+    bayFloorCover.position.set(-facingSign * 1.875, 0.04, 0);
+    bayFloorCover.receiveShadow = true;
+    ss.add(bayFloorCover);
+
+    // Slanted matte-black cloth ramp sloping upward above Tier 1 step tops
+    const clothRamp = new THREE.Mesh(
+      new THREE.BoxGeometry(9.84, 0.22, 13.4),
+      sightScreenBlackMat
+    );
+    clothRamp.position.set(-facingSign * 4.325, 3.9, 0);
+    clothRamp.rotation.z = -facingSign * Math.atan2(5.5, 8.15);
+    clothRamp.castShadow = true;
+    clothRamp.receiveShadow = true;
+    ss.add(clothRamp);
+
+    root.add(ss);
+  };
+  buildSightScreen(-(RX - 0.8), 1); // Behind striker's end (-X), facing +X
+  buildSightScreen(RX - 0.8, -1); // Behind bowler's end (+X), facing -X
 
   // 3B. TWO TEAM DUGOUTS BEHIND THE BLUE BOUNDARY LINE (Left = SRH Batting Team, Right = Bowling Team)
   const makeDugoutSign = (label: string, bg: string, fg: string) => {
@@ -298,13 +371,29 @@ export function buildVoxelStadium(
   };
 
   // SRH Batting dugout (wider, holds more players + support staff) behind left boundary
-  const battingDugout = buildDugout(-26.5, 19.5, 9.2, 0xff5a00, "SRH", "#ff5a00", "#111827");
-  // RCB Bowling dugout (smaller, fewer players + support staff) behind right boundary
-  const bowlingDugout = buildDugout(26.5, 19.5, 5.2, 0xdc2626, "RCB", "#111827", "#ef4444");
+  const dugoutR = tier1Start - 2.1;
+  const battingDugout = buildDugout(
+    Math.cos(srhAngle) * dugoutR,
+    -Math.sin(srhAngle) * dugoutR,
+    9.2,
+    0xff5a00,
+    "SRH",
+    "#ff5a00",
+    "#111827"
+  );
+  // RCB Bowling dugout (smaller, fewer players + support staff) on concrete apron behind right boundary
+  const bowlingDugout = buildDugout(
+    Math.cos(rcbAngle) * dugoutR,
+    -Math.sin(rcbAngle) * dugoutR,
+    5.2,
+    0xdc2626,
+    "RCB",
+    "#111827",
+    "#ef4444"
+  );
   // 4. 3-TIER UPPAL BOWL (Concrete steps, white fascia, glass hospitality boxes, orange/charcoal/black seats)
   const concreteStepBlocks: Array<[number, number, number]> = [];
   const fasciaBlocks: Array<[number, number, number]> = [];
-  const glassBoxBlocks: Array<[number, number, number]> = [];
   const steelTrussBlocks: Array<[number, number, number]> = [];
   const creamRoofBlocks: Array<[number, number, number]> = [];
   const beigeRoofBlocks: Array<[number, number, number]> = [];
@@ -330,6 +419,7 @@ export function buildVoxelStadium(
     sleeveColor: number;
     skinColor: number;
     hasBlackHair: boolean;
+    isVisiting: boolean;
   }
   const fans: FanMeta[] = [];
 
@@ -343,8 +433,8 @@ export function buildVoxelStadium(
   }
   const flags: FlagMeta[] = [];
 
-  const boardAngleMin = Math.PI * 0.23;
-  const boardAngleMax = Math.PI * 0.34;
+  const boardAngleMin = (21.5 * Math.PI) / 180;
+  const boardAngleMax = (32.5 * Math.PI) / 180;
   const boardCenterAngle = (boardAngleMin + boardAngleMax) / 2;
 
   const numSteps = 340;
@@ -352,22 +442,27 @@ export function buildVoxelStadium(
 
   for (let s = 0; s < numSteps; s++) {
     const angle = (s / numSteps) * Math.PI * 2;
+    const deg = (angle * 180) / Math.PI;
+    const is3Tier = deg <= 42 || deg >= 318 || (deg >= 152 && deg <= 208);
+    const is2Tier = (deg >= 46 && deg <= 148) || (deg >= 212 && deg <= 314);
+    const inGap = !is3Tier && !is2Tier;
     const cosA = Math.cos(angle);
     const sinA = Math.sin(angle);
     const inBoardBay = angle >= boardAngleMin && angle <= boardAngleMax;
+    const inSightScreenBay = Math.abs(sinA) < 0.15;
     const isAisle = s % 28 === 0;
 
-    // TIER 1 (Lower bowl: 5 rows)
-    for (let row = 0; row < 5; row++) {
-      const rx = 43.4 + row * 1.15;
+    // TIER 1 (Lower bowl: 6 rows)
+    for (let row = 0; row < 6; row++) {
+      const rx = tier1Start + row * 1.15;
       const rz = (rx / RX) * RZ;
       const px = cosA * rx;
       const pz = -sinA * rz;
       const py = 1.0 + row * 0.85;
       concreteStepBlocks.push([px, py, pz]);
-      if (row === 0 || row === 4) concreteStepBlocks.push([px, py - 1, pz]);
+      if (row === 0 || row === 5) concreteStepBlocks.push([px, py - 1, pz]);
 
-      if (!isAisle) {
+      if (!isAisle && !inSightScreenBay && !inGap) {
         // Darker charcoal seat sections low in the bowl (ref-3)
         const isCharcoalSection =
           (angle > Math.PI * 0.12 && angle < Math.PI * 0.21) ||
@@ -420,6 +515,7 @@ export function buildVoxelStadium(
             sleeveColor,
             skinColor: SKIN_TONES[(s + row) % SKIN_TONES.length],
             hasBlackHair: (s + row) % 3 !== 0,
+            isVisiting: torsoColor === 0xdc2626,
           });
 
           // Fan placards (40% eagle, 40% ORANGE ARMY, 10% FIRE ARMY, 10% UPPAL ROAR)
@@ -442,170 +538,238 @@ export function buildVoxelStadium(
       }
     }
 
-    // Concourse Band with White Concrete Fascia + Dark Glass Hospitality Boxes + Metal Railing
-    const concRx = 49.4;
+    // Concourse Band with White Concrete Fascia + Metal Railing
+    const concRx = tier1Start + 6.7;
     const concRz = (concRx / RX) * RZ;
     const cx = cosA * concRx;
     const cz = -sinA * concRz;
-    fasciaBlocks.push([cx, 5.2, cz]);
-    if (!inBoardBay) {
-      glassBoxBlocks.push([cx, 6.1, cz]);
-      fasciaBlocks.push([cx, 6.9, cz]);
-      if (s % 2 === 0) railCoords.push({ x: cx, y: 7.7, z: cz });
+    const midRx = tier1Start + 6.8;
+    const midRz = (midRx / RX) * RZ;
+    const mx = cosA * midRx;
+    const mz = -sinA * midRz;
+    concreteStepBlocks.push([mx, 4.4, mz], [mx, 5.4, mz], [mx, 6.2, mz]);
+    fasciaBlocks.push([cx, 6.9, cz]);
+    if (s % 2 === 0) railCoords.push({ x: cx, y: 7.7, z: cz });
+
+    // TIER 2 (Middle bowl: 4 rows, y = 7.2..9.8) — cut bay for Scoreboard, skip in quadrant gaps
+    const tier2Start = tier1Start + 7.6;
+    if (!inGap) {
+      for (let row = 0; row < 4; row++) {
+        const rx = tier2Start + row * 1.15;
+        const rz = (rx / RX) * RZ;
+        const px = cosA * rx;
+        const pz = -sinA * rz;
+        const py = 7.2 + row * 0.85;
+
+        if (!inBoardBay) {
+          concreteStepBlocks.push([px, py, pz]);
+          if (!isAisle) {
+            const seatColor = SEAT_ORANGE[(s * 5 + row * 3 + 1) % SEAT_ORANGE.length];
+            seats.push({ x: px, y: py + 0.55, z: pz, angle, color: seatColor });
+
+            const seed = (s * 23 + row * 19) % 100;
+            if (seed < 88 && (!isMobile || s % 2 === 0)) {
+              const jerseyRoll = (s * 11 + row * 5) % 100;
+              const torsoColor =
+                jerseyRoll < 85
+                  ? SEAT_ORANGE[(s + row * 2) % SEAT_ORANGE.length]
+                  : jerseyRoll < 95
+                  ? 0xdc2626
+                  : 0xf8fafc;
+              const sleeveColor =
+                jerseyRoll < 45 ? 0x111827 : jerseyRoll < 75 ? torsoColor : 0xf8fafc;
+
+              fans.push({
+                x: px,
+                y: py + 0.78,
+                z: pz,
+                angle,
+                phase: s * 0.18 + row * 0.6 + 1.5,
+                tier: 1,
+                torsoColor,
+                sleeveColor,
+                skinColor: SKIN_TONES[(s * 3 + row) % SKIN_TONES.length],
+                hasBlackHair: (s + row) % 4 !== 0,
+                isVisiting: torsoColor === 0xdc2626,
+              });
+
+              if (!isMobile && (s * 13 + row * 7) % 17 === 0) {
+                const roll = (s * 19 + row * 11) % 10;
+                const kind: 0 | 1 | 2 | 3 =
+                  roll < 4 ? 0 : roll < 8 ? 1 : roll === 8 ? 2 : 3;
+                flags.push({
+                  x: px,
+                  y: py + 1.9,
+                  z: pz,
+                  phase: s * 0.25 + row,
+                  kind,
+                  wave: (s + row) % 2 === 0,
+                });
+              }
+            }
+          }
+        } else {
+          // Solid concrete support & bay backing behind scoreboard (row === 3 only so zero blocks poke through face)
+          if (row === 0) concreteStepBlocks.push([px, 5.6, pz]);
+          if (row === 3) {
+            concreteStepBlocks.push([px, py, pz], [px, py - 1.0, pz]);
+          }
+        }
+      }
+
+      // White Fascia + Metal Railing between Tier 2 & Tier 3
+      const f2Rx = tier1Start + 12.4;
+      const f2Rz = (f2Rx / RX) * RZ;
+      const f2x = cosA * f2Rx;
+      const f2z = -sinA * f2Rz;
+      if (!inBoardBay) {
+        fasciaBlocks.push([f2x, 10.6, f2z]);
+        if (s % 2 === 0) railCoords.push({ x: f2x, y: 11.5, z: f2z });
+      }
     }
 
-    // TIER 2 (Middle bowl: 4 rows, y = 7.2..9.8) — cut bay for Scoreboard!
-    for (let row = 0; row < 4; row++) {
-      const rx = 51.0 + row * 1.15;
-      const rz = (rx / RX) * RZ;
-      const px = cosA * rx;
-      const pz = -sinA * rz;
-      const py = 7.2 + row * 0.85;
-
-      if (!inBoardBay) {
+    // TIER 3 (Upper bowl: 4 rows, y = 11.2..13.8 — North & South Pavilions ONLY)
+    if (is3Tier) {
+      for (let row = 0; row < 4; row++) {
+        const rx = tier1Start + 13.8 + row * 1.15;
+        const rz = (rx / RX) * RZ;
+        const px = cosA * rx;
+        const pz = -sinA * rz;
+        const py = 11.2 + row * 0.85;
         concreteStepBlocks.push([px, py, pz]);
+
         if (!isAisle) {
-          const seatColor = SEAT_ORANGE[(s * 5 + row * 3 + 1) % SEAT_ORANGE.length];
+          const isBlackSection = angle > Math.PI * 0.56 && angle < Math.PI * 0.68;
+          const seatColor = isBlackSection
+            ? 0x111827
+            : SEAT_ORANGE[(s * 7 + row * 2) % SEAT_ORANGE.length];
           seats.push({ x: px, y: py + 0.55, z: pz, angle, color: seatColor });
 
-          const seed = (s * 23 + row * 19) % 100;
+          const seed = (s * 19 + row * 29) % 100;
           if (seed < 88 && (!isMobile || s % 2 === 0)) {
-            const jerseyRoll = (s * 11 + row * 5) % 100;
+            const jerseyRoll = (s * 17 + row * 9) % 100;
             const torsoColor =
               jerseyRoll < 85
-                ? SEAT_ORANGE[(s + row * 2) % SEAT_ORANGE.length]
+                ? SEAT_ORANGE[(s + row) % SEAT_ORANGE.length]
                 : jerseyRoll < 95
                 ? 0xdc2626
-                : 0xf8fafc;
-            const sleeveColor =
-              jerseyRoll < 45 ? 0x111827 : jerseyRoll < 75 ? torsoColor : 0xf8fafc;
-
+                : 0x18181b;
             fans.push({
               x: px,
               y: py + 0.78,
               z: pz,
               angle,
-              phase: s * 0.18 + row * 0.6 + 1.5,
-              tier: 1,
+              phase: s * 0.16 + row * 0.8 + 3.0,
+              tier: 2,
               torsoColor,
-              sleeveColor,
-              skinColor: SKIN_TONES[(s * 3 + row) % SKIN_TONES.length],
-              hasBlackHair: (s + row) % 4 !== 0,
+              sleeveColor: jerseyRoll % 3 === 0 ? 0x111827 : torsoColor,
+              skinColor: SKIN_TONES[(s + row * 2) % SKIN_TONES.length],
+              hasBlackHair: true,
+              isVisiting: torsoColor === 0xdc2626,
             });
-
-            if (!isMobile && (s * 13 + row * 7) % 17 === 0) {
-              const roll = (s * 19 + row * 11) % 10;
+            if (!isMobile && (s * 11 + row * 13) % 17 === 0) {
+              const roll = (s * 23 + row * 7) % 10;
               const kind: 0 | 1 | 2 | 3 =
                 roll < 4 ? 0 : roll < 8 ? 1 : roll === 8 ? 2 : 3;
               flags.push({
                 x: px,
                 y: py + 1.9,
                 z: pz,
-                phase: s * 0.25 + row,
+                phase: s * 0.22 + row,
                 kind,
                 wave: (s + row) % 2 === 0,
               });
             }
           }
         }
-      } else {
-        // Solid concrete support & bay backing behind scoreboard so zero sky leaks through
-        if (row === 0) concreteStepBlocks.push([px, 6.2, pz]);
-        if (row >= 2) {
-          concreteStepBlocks.push([px, py, pz], [px, py - 1.0, pz]);
+      }
+    }
+
+    // Solid outer backwall per quadrant (3-tier N/S vs 2-tier E/W; skipped in gaps)
+    if (!inGap) {
+      const wallRx = is3Tier ? tier1Start + 18.6 : tier1Start + 13.2;
+      const wallRz = (wallRx / RX) * RZ;
+      const wx = cosA * wallRx;
+      const wz = -sinA * wallRz;
+      const maxWy = is3Tier ? 15 : 11;
+      for (let wy = 1; wy <= maxWy; wy += 1) {
+        concreteStepBlocks.push([wx, wy, wz]);
+      }
+    }
+
+  }
+
+  // Concrete End-Walls at the 8 Quadrant Edges so there are no hollow cut-outs
+  const quadrantEdges = [42, 46, 148, 152, 208, 212, 314, 318];
+  for (const edgeDeg of quadrantEdges) {
+    const edgeAngle = (edgeDeg * Math.PI) / 180;
+    const cosE = Math.cos(edgeAngle);
+    const sinE = Math.sin(edgeAngle);
+    const edge3Tier = edgeDeg === 42 || edgeDeg === 152 || edgeDeg === 208 || edgeDeg === 318;
+    const rEnd = edge3Tier ? tier1Start + 18.6 : tier1Start + 13.2;
+    const yCap = edge3Tier ? 15 : 11;
+    for (let r = tier1Start + 7.6; r <= rEnd; r += 1.1) {
+      const rz = (r / RX) * RZ;
+      const ex = cosE * r;
+      const ez = -sinE * rz;
+      const rawTop =
+        r <= tier1Start + 12.4
+          ? 7.2 + ((r - (tier1Start + 7.6)) / 1.15) * 0.85
+          : 11.2 + ((r - (tier1Start + 13.8)) / 1.15) * 0.85;
+      const yTop = Math.min(yCap, rawTop);
+      for (let y = 6.2; y <= Math.ceil(yTop); y += 1.0) {
+        concreteStepBlocks.push([ex, y, ez]);
+      }
+    }
+  }
+
+  // 4 SEPARATE CREAM & BEIGE SCALLOPED TENSILE FABRIC CANOPY SHEDS (3-tier N/S higher, 2-tier E/W lower)
+  const CANOPY_SHEDS = [
+    { minDeg: -42, maxDeg: 42, is3Tier: true, shedSteps: 108 },
+    { minDeg: 46, maxDeg: 148, is3Tier: false, shedSteps: 126 },
+    { minDeg: 152, maxDeg: 208, is3Tier: true, shedSteps: 72 },
+    { minDeg: 212, maxDeg: 314, is3Tier: false, shedSteps: 126 },
+  ];
+
+  for (const shed of CANOPY_SHEDS) {
+    const outerRx = shed.is3Tier ? tier1Start + 19.6 : tier1Start + 14.2;
+    const innerRx = shed.is3Tier ? tier1Start + 7.2 : tier1Start + 5.2;
+    const radialSteps = shed.is3Tier ? 14 : 10;
+
+    for (let cs = 0; cs <= shed.shedSteps; cs++) {
+      const angle = ((shed.minDeg + (cs / shed.shedSteps) * (shed.maxDeg - shed.minDeg)) * Math.PI) / 180;
+      const cosA = Math.cos(angle);
+      const sinA = Math.sin(angle);
+      const scallop = Math.abs(Math.sin((cs / 18) * Math.PI));
+      const archY = shed.is3Tier ? 18.2 + scallop * 1.6 : 13.6 + scallop * 1.4;
+
+      if (cs % 18 === 0) {
+        const postStartY = shed.is3Tier ? 14.5 : 10.5;
+        const postEndY = shed.is3Tier ? 18.5 : 14.0;
+        for (let cy = postStartY; cy < postEndY; cy += 0.9) {
+          steelTrussBlocks.push([cosA * outerRx, cy, -sinA * ((outerRx / RX) * RZ)]);
+        }
+        for (let t = 0; t <= 12; t++) {
+          const tr = outerRx - (t / 12) * (outerRx - innerRx);
+          steelTrussBlocks.push([cosA * tr, archY + 0.35, -sinA * ((tr / RX) * RZ)]);
         }
       }
-    }
 
-    // White Fascia + Metal Railing between Tier 2 & Tier 3
-    const f2Rx = 55.8;
-    const f2Rz = (f2Rx / RX) * RZ;
-    const f2x = cosA * f2Rx;
-    const f2z = -sinA * f2Rz;
-    fasciaBlocks.push([f2x, 10.6, f2z]);
-    if (s % 2 === 0) railCoords.push({ x: f2x, y: 11.5, z: f2z });
-
-    // TIER 3 (Upper bowl: 4 rows, y = 11.2..13.8, includes 1 block of black seats like ref-2!)
-    for (let row = 0; row < 4; row++) {
-      const rx = 57.2 + row * 1.15;
-      const rz = (rx / RX) * RZ;
-      const px = cosA * rx;
-      const pz = -sinA * rz;
-      const py = 11.2 + row * 0.85;
-      concreteStepBlocks.push([px, py, pz]);
-
-      if (!isAisle) {
-        const isBlackSection = angle > Math.PI * 0.56 && angle < Math.PI * 0.68;
-        const seatColor = isBlackSection
-          ? 0x111827
-          : SEAT_ORANGE[(s * 7 + row * 2) % SEAT_ORANGE.length];
-        seats.push({ x: px, y: py + 0.55, z: pz, angle, color: seatColor });
-
-        const seed = (s * 19 + row * 29) % 100;
-        if (seed < 78 && (!isMobile || s % 4 === 0)) {
-          const jerseyRoll = (s * 17 + row * 9) % 100;
-          const torsoColor =
-            jerseyRoll < 85
-              ? SEAT_ORANGE[(s + row) % SEAT_ORANGE.length]
-              : jerseyRoll < 95
-              ? 0xdc2626
-              : 0x18181b;
-          fans.push({
-            x: px,
-            y: py + 0.78,
-            z: pz,
-            angle,
-            phase: s * 0.16 + row * 0.8 + 3.0,
-            tier: 2,
-            torsoColor,
-            sleeveColor: jerseyRoll % 3 === 0 ? 0x111827 : torsoColor,
-            skinColor: SKIN_TONES[(s + row * 2) % SKIN_TONES.length],
-            hasBlackHair: true,
-          });
-        }
+      for (let c = 0; c < radialSteps; c++) {
+        const cr = outerRx - (c / (radialSteps - 1)) * (outerRx - innerRx);
+        const cxp = cosA * cr;
+        const czp = -sinA * ((cr / RX) * RZ);
+        if ((cs + c) % 2 === 0) creamRoofBlocks.push([cxp, archY, czp]);
+        else beigeRoofBlocks.push([cxp, archY, czp]);
       }
-    }
-
-    // Solid outer backwall (every 1 unit in y so zero sky ever shows through stands or scoreboard)
-    const wallRx = 62.0;
-    const wallRz = (wallRx / RX) * RZ;
-    const wx = cosA * wallRx;
-    const wz = -sinA * wallRz;
-    for (let wy = 1; wy <= 15; wy += 1) {
-      concreteStepBlocks.push([wx, wy, wz]);
-    }
-
-    // CREAM & BEIGE SCALLOPED TENSILE FABRIC CANOPY — COMPLETE 360° AROUND ENTIRE STADIUM
-    const canopyOuterRx = 62.6;
-    const canopyInnerRx = 55.6;
-    const scallop = Math.abs(Math.sin((s / 18) * Math.PI));
-    const archY = 17.6 + scallop * 1.4;
-
-    if (s % 18 === 0) {
-      for (let cy = 13.5; cy < 18.0; cy += 1.0) {
-        steelTrussBlocks.push([cosA * canopyOuterRx, cy, -sinA * ((canopyOuterRx / RX) * RZ)]);
-      }
-      for (let t = 0; t <= 4; t++) {
-        const tr = canopyOuterRx - (t / 4) * (canopyOuterRx - canopyInnerRx);
-        steelTrussBlocks.push([cosA * tr, archY + 0.4, -sinA * ((tr / RX) * RZ)]);
-      }
-    }
-
-    for (let c = 0; c < 4; c++) {
-      const cr = canopyOuterRx - (c / 3) * (canopyOuterRx - canopyInnerRx);
-      const cxp = cosA * cr;
-      const czp = -sinA * ((cr / RX) * RZ);
-      if ((s + c) % 2 === 0) creamRoofBlocks.push([cxp, archY, czp]);
-      else beigeRoofBlocks.push([cxp, archY, czp]);
     }
   }
 
   root.add(makeInstanced(blockGeo, concreteDarkMat, concreteStepBlocks, true, true));
   root.add(makeInstanced(new THREE.BoxGeometry(1.65, 0.9, 1.65), concreteLightMat, fasciaBlocks));
-  root.add(makeInstanced(new THREE.BoxGeometry(1.6, 0.9, 1.6), darkGlassMat, glassBoxBlocks));
-  root.add(makeInstanced(new THREE.BoxGeometry(0.45, 0.95, 0.45), steelMat, steelTrussBlocks));
-  root.add(makeInstanced(new THREE.BoxGeometry(1.7, 0.35, 1.7), creamCanopyMat, creamRoofBlocks, true, true));
-  root.add(makeInstanced(new THREE.BoxGeometry(1.7, 0.35, 1.7), beigeCanopyMat, beigeRoofBlocks, true, true));
+  root.add(makeInstanced(new THREE.BoxGeometry(0.55, 0.95, 0.55), steelMat, steelTrussBlocks));
+  root.add(makeInstanced(new THREE.BoxGeometry(1.5, 0.55, 1.5), creamCanopyMat, creamRoofBlocks, true, true));
+  root.add(makeInstanced(new THREE.BoxGeometry(1.5, 0.55, 1.5), beigeCanopyMat, beigeRoofBlocks, true, true));
 
   // White/light-grey metal railings
   const barGeo = new THREE.PlaneGeometry(1.5, 0.9);
@@ -622,17 +786,17 @@ export function buildVoxelStadium(
 
   // Orange fascia banners hung along Tier 1 & Tier 2 concrete fascia
   const bannerGeo = new THREE.BoxGeometry(5.6, 0.85, 0.25);
-  [0.14, 0.44, 0.62, 0.84].forEach((frac, idx) => {
+  [0.14, 0.44, 0.62, 0.92].forEach((frac, idx) => {
     const ba = Math.PI * frac;
-    const br = 49.1;
+    const br = tier1Start + 6.15;
     const bx = Math.cos(ba) * br;
     const bz = -Math.sin(ba) * ((br / RX) * RZ);
     const bMat = new THREE.MeshLambertMaterial({
       map: textures.banners[idx % textures.banners.length],
     });
     const banner = new THREE.Mesh(bannerGeo, bMat);
-    banner.position.set(bx, 5.25, bz);
-    banner.lookAt(0, 5.25, 0);
+    banner.position.set(bx, 6.9, bz);
+    banner.lookAt(0, 6.9, 0);
     root.add(banner);
   });
 
@@ -723,13 +887,13 @@ export function buildVoxelStadium(
     }
   );
 
-  // 5. SCOREBOARD BUILT FLUSH INTO TIER 2 BAY (Dark Charcoal + Orange Accents)
-  const boardR = 52.8;
+  // 5. SCOREBOARD BUILT FLUSH IN FRONT OF TIER 2 BACKING WALL (Dark Charcoal + Orange Accents)
+  const boardR = tier1Start + 9.2;
   const boardX = Math.cos(boardCenterAngle) * boardR;
   const boardZ = -Math.sin(boardCenterAngle) * ((boardR / RX) * RZ);
   const boardGroup = new THREE.Group();
-  boardGroup.position.set(boardX, 9.2, boardZ);
-  boardGroup.lookAt(boardX * 0.4, 9.2, 0);
+  boardGroup.position.set(boardX, 10.6, boardZ);
+  boardGroup.lookAt(0, 10.6, 0);
 
   [-5.2, 5.2].forEach((px) => {
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.9, 5.0, 0.9), charcoalMat);
@@ -738,8 +902,8 @@ export function buildVoxelStadium(
   });
 
   // Solid recessed backing wall right behind scoreboard so zero sky peeks around its edges
-  const boardBackWall = new THREE.Mesh(new THREE.BoxGeometry(15.2, 8.6, 1.4), concreteDarkMat);
-  boardBackWall.position.set(0, -0.2, -1.6);
+  const boardBackWall = new THREE.Mesh(new THREE.BoxGeometry(12.0, 8.6, 1.4), concreteDarkMat);
+  boardBackWall.position.set(0, -0.2, -1.8);
   boardGroup.add(boardBackWall);
 
   const boardBody = new THREE.Mesh(new THREE.BoxGeometry(11.6, 6.8, 2.2), charcoalMat);
@@ -752,43 +916,43 @@ export function buildVoxelStadium(
   roofPlank.position.set(0, 3.7, 0);
   boardGroup.add(roofPlank);
 
-  const gable = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.5, 2.4), charcoalMat);
-  gable.position.set(0, 4.7, 0);
+  const gable = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.3, 2.4), charcoalMat);
+  gable.position.set(0, 4.55, 0);
   boardGroup.add(gable);
 
   const clockFace = new THREE.Mesh(
     new THREE.BoxGeometry(1.5, 1.5, 0.25),
     new THREE.MeshBasicMaterial({ color: 0xf8fafc })
   );
-  clockFace.position.set(0, 4.7, 1.25);
+  clockFace.position.set(0, 4.55, 1.25);
   boardGroup.add(clockFace);
 
   const minuteHand = new THREE.Mesh(
     new THREE.BoxGeometry(0.1, 0.55, 0.08),
     new THREE.MeshBasicMaterial({ color: 0x0f172a })
   );
-  minuteHand.position.set(0, 4.7, 1.42);
+  minuteHand.position.set(0, 4.55, 1.42);
   boardGroup.add(minuteHand);
 
   const hourHand = new THREE.Mesh(
     new THREE.BoxGeometry(0.12, 0.36, 0.08),
     new THREE.MeshBasicMaterial({ color: 0xff5a00 })
   );
-  hourHand.position.set(0, 4.7, 1.44);
+  hourHand.position.set(0, 4.55, 1.44);
   boardGroup.add(hourHand);
 
-  const pole = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.2, 0.18), whiteMat);
-  pole.position.set(0, 6.9, 0);
+  const pole = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.0, 0.18), whiteMat);
+  pole.position.set(0, 5.95, 0.15);
   boardGroup.add(pole);
   const flagGroup = new THREE.Group();
-  flagGroup.position.set(0.1, 7.6, 0);
+  flagGroup.position.set(0.05, 6.3, 0.15);
   const srhFlagMat = new THREE.MeshLambertMaterial({
     map: textures.srhFlagTex,
     emissiveMap: textures.srhFlagTex,
     emissive: 0xffffff,
     emissiveIntensity: 0.12,
   });
-  const flagOrange = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.9, 0.14), srhFlagMat);
+  const flagOrange = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.1, 0.14), srhFlagMat);
   flagOrange.position.set(1.6, 0, 0);
   flagGroup.add(flagOrange);
   boardGroup.add(flagGroup);
@@ -858,12 +1022,12 @@ export function buildVoxelStadium(
     sbTex.needsUpdate = true;
   };
 
-  // 6. 4 THIN GREY STEEL LATTICE FLOODLIGHT TOWERS (2 far corners + 2 opposite near corners)
+  // 6. 4 THIN GREY STEEL LATTICE FLOODLIGHT TOWERS (4 corners of the circular bowl for R = 48)
   const towerPositions: Array<[number, number]> = [
-    [-46, -24],
-    [46, -24],
-    [-46, 24],
-    [46, 24],
+    [-53, -33],
+    [53, -33],
+    [-53, 33],
+    [53, 33],
   ];
   const floodSpots: THREE.SpotLight[] = [];
   const lightCones: THREE.Mesh[] = [];
@@ -893,7 +1057,7 @@ export function buildVoxelStadium(
     }
     tower.add(head);
 
-    const spot = new THREE.SpotLight(0xffffff, 0, 140, Math.PI * 0.32, 0.45, 1.0);
+    const spot = new THREE.SpotLight(0xffffff, 0, 160, Math.PI * 0.34, 0.45, 1.0);
     spot.position.set(tx, 25.5, tz);
     spot.target.position.set(0, 0, 0);
     root.add(spot, spot.target);
@@ -923,7 +1087,11 @@ export function buildVoxelStadium(
     [0.2, 0.5, 0.8].forEach((frac) => {
       const a = Math.PI * frac;
       const pl = new THREE.PointLight(0xff5a00, 0, 32);
-      pl.position.set(Math.cos(a) * 58, 15.5, -Math.sin(a) * 41);
+      pl.position.set(
+        Math.cos(a) * (tier1Start + 14.6),
+        15.5,
+        -Math.sin(a) * (tier1Start + 14.6)
+      );
       root.add(pl);
       canopyUplights.push(pl);
     });
@@ -1012,18 +1180,33 @@ export function buildVoxelStadium(
 
   // Crowd & Flags Animation
   const dummy = new THREE.Object3D();
-  const updateCrowd = (time: number, excitement: number) => {
+  const updateCrowd = (time: number, excitement: number, wicketCelebrate = false) => {
     const waveAngle = ((time * 0.45) % (Math.PI * 1.4)) - 0.15 * Math.PI;
     for (let i = 0; i < crowdCount; i++) {
       const f = fans[i];
-      const waveHit = Math.abs(f.angle - waveAngle) < 0.14 ? Math.sin(time * 8 + f.phase) * 0.28 : 0;
-      const clusterJump =
-        excitement > 0.2
-          ? Math.abs(Math.sin(time * 9 + f.phase)) * excitement * 0.85
-          : Math.sin(time * 1.6 + Math.floor(f.phase)) > 0.9
-          ? 0.26
-          : 0;
-      const bob = Math.max(0, waveHit) + clusterJump;
+      let bob = 0;
+      let armLift = 0;
+
+      if (wicketCelebrate) {
+        if (f.isVisiting) {
+          // Visiting RCB (red-shirt) fans jump & cheer wildly when a wicket falls!
+          bob = Math.abs(Math.sin(time * 12 + f.phase)) * 1.05;
+          armLift = 0.65 + Math.sin(time * 14 + f.phase) * 0.25;
+        }
+      } else {
+        const waveHit = Math.abs(f.angle - waveAngle) < 0.14 ? Math.sin(time * 8 + f.phase) * 0.28 : 0;
+        const clusterJump =
+          excitement > 0.2
+            ? Math.abs(Math.sin(time * 9 + f.phase)) * excitement * 0.85
+            : Math.sin(time * 1.6 + Math.floor(f.phase)) > 0.9
+            ? 0.26
+            : 0;
+        bob = Math.max(0, waveHit) + clusterJump;
+        armLift =
+          excitement > 0.2 || clusterJump > 0.15
+            ? 0.52 + Math.sin(time * 11 + f.phase) * 0.22
+            : 0;
+      }
 
       dummy.position.set(f.x, f.y + bob, f.z);
       dummy.rotation.set(0, f.angle + Math.PI * 0.5, 0);
@@ -1034,10 +1217,6 @@ export function buildVoxelStadium(
       dummy.updateMatrix();
       crowdHeadMesh.setMatrixAt(i, dummy.matrix);
 
-      const armLift =
-        excitement > 0.2 || clusterJump > 0.15
-          ? 0.52 + Math.sin(time * 11 + f.phase) * 0.22
-          : 0;
       const cosR = Math.cos(f.angle + Math.PI * 0.5);
       const sinR = Math.sin(f.angle + Math.PI * 0.5);
       dummy.position.set(f.x + cosR * 0.4, f.y + 0.04 + bob + armLift, f.z - sinR * 0.4);

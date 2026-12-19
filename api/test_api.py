@@ -34,6 +34,31 @@ def test_metrics_endpoint():
         assert set(fi.keys()) == {"runs", "wickets", "overs", "striker", "non_striker"}
 
 
+def test_comparison_endpoint():
+    res = client.get("/comparison")
+    assert res.status_code == 200
+    data = res.json()
+    for fmt in ("ipl", "t20", "odi"):
+        assert fmt in data
+        entry = data[fmt]
+        assert entry["format"] == fmt
+        assert entry["best_algorithm"] == "random_forest"
+        assert entry["samples"] > 0
+        assert entry["test_samples"] > 0
+        algos = entry["algorithms"]
+        assert len(algos) == 4
+        algo_ids = {a["id"] for a in algos}
+        assert algo_ids == {
+            "random_forest",
+            "gradient_boosting",
+            "decision_tree",
+            "ridge_regression",
+        }
+        for algo in algos:
+            for key in ("name", "hyperparams", "is_active", "r2", "mae", "rmse", "acc10", "acc20"):
+                assert key in algo
+
+
 @pytest.mark.parametrize(
     "runs,wickets,overs,striker,non_striker,expected",
     [

@@ -19,7 +19,11 @@ export type RigPose =
   | "four_signal"
   | "six_signal"
   | "out_signal"
-  | "out_droop";
+  | "out_droop"
+  | "sad"
+  | "angry"
+  | "block"
+  | "dive";
 
 export interface PlayerRig {
   root: THREE.Group;
@@ -301,9 +305,41 @@ export function animateRig(rig: PlayerRig, pose: RigPose, time: number): void {
     return;
   }
 
-  if (pose === "out_droop") {
-    rig.head.rotation.x = 0.45;
-    rig.leftArm.rotation.x = 0.3;
-    rig.rightArm.rotation.x = 0.3;
+  if (pose === "out_droop" || pose === "sad") {
+    rig.head.rotation.x = 0.55;
+    rig.bodyGroup.rotation.x = 0.14;
+    rig.leftArm.rotation.x = 0.25;
+    rig.leftArm.rotation.z = 0.12;
+    rig.rightArm.rotation.x = 0.25;
+    rig.rightArm.rotation.z = -0.12;
+    return;
+  }
+
+  if (pose === "angry") {
+    rig.head.rotation.y = Math.sin(time * 12) * 0.24;
+    if (rig.role === "batsman" || rig.role === "nonstriker") {
+      rig.rightArm.rotation.x = -1.1 + Math.sin(time * 18) * 0.45;
+      rig.leftArm.rotation.z = -0.45;
+    } else {
+      rig.leftArm.rotation.z = -0.65;
+      rig.leftArm.rotation.x = -0.2;
+      rig.rightArm.rotation.z = 0.65;
+      rig.rightArm.rotation.x = -0.2;
+    }
+    return;
+  }
+
+  if (pose === "block") {
+    rig.rightArm.rotation.x = -0.75;
+    rig.leftArm.rotation.x = -0.65;
+    rig.bodyGroup.rotation.x = 0.18;
+    return;
+  }
+
+  if (pose === "dive") {
+    rig.bodyGroup.rotation.z = 1.15;
+    rig.bodyGroup.position.y = 0.35;
+    rig.leftArm.rotation.z = -2.4;
+    rig.rightArm.rotation.z = 2.4;
   }
 }
