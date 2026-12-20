@@ -6,12 +6,30 @@
 
 let audioCtx: AudioContext | null = null;
 let noiseBuffer: AudioBuffer | null = null;
+let crowdCheerBuffer: AudioBuffer | null = null;
+let crowdCheerLoading: Promise<AudioBuffer | null> | null = null;
+let srhThemeBuffer: AudioBuffer | null = null;
+let srhThemeLoading: Promise<AudioBuffer | null> | null = null;
 
 let ambientSrc: AudioBufferSourceNode | null = null;
 let ambientLfo: OscillatorNode | null = null;
 let ambientGain: GainNode | null = null;
 
 const AMBIENT_BASE_GAIN = 0.085;
+
+function loadCrowdCheerBuffer(ctx: AudioContext): Promise<AudioBuffer | null> {
+  if (crowdCheerBuffer) return Promise.resolve(crowdCheerBuffer);
+  if (crowdCheerLoading) return crowdCheerLoading;
+  crowdCheerLoading = fetch("/sounds/crowd-cheer.mp3")
+    .then((res) => (res.ok ? res.arrayBuffer() : null))
+    .then((buf) => (buf ? ctx.decodeAudioData(buf) : null))
+    .then((decoded) => {
+      if (decoded) crowdCheerBuffer = decoded;
+      return decoded;
+    })
+    .catch(() => null);
+  return crowdCheerLoading;
+}
 
 function getCtx(): AudioContext | null {
   if (typeof window === "undefined") return null;
@@ -67,6 +85,20 @@ function getPinkNoiseBuffer(ctx: AudioContext): AudioBuffer {
 /**
  * Level 1 (Medium): Continuous buzzing & noisy stadium crowd atmosphere.
  */
+function loadSrhThemeBuffer(ctx: AudioContext): Promise<AudioBuffer | null> {
+  if (srhThemeBuffer) return Promise.resolve(srhThemeBuffer);
+  if (srhThemeLoading) return srhThemeLoading;
+  srhThemeLoading = fetch("/sounds/srh-theme.m4a")
+    .then((res) => (res.ok ? res.arrayBuffer() : null))
+    .then((buf) => (buf ? ctx.decodeAudioData(buf) : null))
+    .then((decoded) => {
+      if (decoded) srhThemeBuffer = decoded;
+      return decoded;
+    })
+    .catch(() => null);
+  return srhThemeLoading;
+}
+
 export function setAmbientCrowd(enabled: boolean): void {
   if (!enabled) {
     if (ambientSrc) {
@@ -97,6 +129,10 @@ export function setAmbientCrowd(enabled: boolean): void {
   if (ambientSrc) return;
   const ctx = getCtx();
   if (!ctx) return;
+
+  // Preload the real stadium crowd roar MP3 & SRH theme M4A in the background
+  void loadCrowdCheerBuffer(ctx);
+  void loadSrhThemeBuffer(ctx);
 
   const src = ctx.createBufferSource();
   src.buffer = getPinkNoiseBuffer(ctx);
@@ -211,16 +247,123 @@ export function playBatCrack(enabled: boolean): void {
   snap.start(now, Math.random() * 2, 0.04);
 }
 
+let activeEventGain: GainNode | null = null;
+let activeEventStops: Array<() => void> = [];
+
+/**
+ * Stops/fades any currently playing one-shot crowd cheer or wicket audio tails
+ * so consecutive deliveries (e.g. Auto-Play) never overlap.
+ */
+export function stopActiveEventSounds(): void {
+  const ctx = audioCtx;
+  if (ctx && activeEventGain) {
+    const now = ctx.currentTime;
+    try {
+      activeEventGain.gain.cancelScheduledValues(now);
+      activeEventGain.gain.setValueAtTime(activeEventGain.gain.value, now);
+      activeEventGain.gain.linearRampToValueAtTime(0.0001, now + 0.06);
+    } catch {
+      // Ignore already-disconnected gain nodes
+    }
+    const stops = activeEventStops;
+    activeEventStops = [];
+    activeEventGain = null;
+    setTimeout(() => {
+      stops.forEach((fn) => {
+        try {
+          fn();
+        } catch {
+          // Ignore already-stopped nodes
+        }
+      });
+    }, 80);
+  } else {
+    activeEventStops = [];
+    activeEventGain = null;
+  }
+}
+
 /**
  * Level 2 (High): Huge Uppal Stadium crowd roar & cheers on a 4 or 6!
  */
-export function playCrowdCheer(enabled: boolean, intensity: "4" | "6" = "6"): void {
+export function playCrowdCheer(
+  enabled: boolean,
+  intensity: "4" | "6" = "6",
+  withSrhTheme = intensity === "6"
+): void {
   if (!enabled) return;
   const ctx = getCtx();
   if (!ctx) return;
 
+  stopActiveEventSounds();
+  const eventBus = ctx.createGain();
+  eventBus.gain.setValueAtTime(1, ctx.currentTime);
+  eventBus.connect(ctx.destination);
+  activeEventGain = eventBus;
+  const stops: Array<() => void> = [];
+  activeEventStops = stops;
+
   const now = ctx.currentTime;
   const isSix = intensity === "6";
+
+  // Play SRH theme in parallel ONLY on a 6 or 50/100 milestone, with smooth 1.0s fade-out
+  if (withSrhTheme) {
+    if (srhThemeBuffer) {
+      const srhDur = Math.min(4.5, srhThemeBuffer.duration);
+      const fadeOutStart = Math.max(0.15, srhDur - 1.0);
+      const srhSrc = ctx.createBufferSource();
+      srhSrc.buffer = srhThemeBuffer;
+
+      const srhGain = ctx.createGain();
+      srhGain.gain.setValueAtTime(0.001, now);
+      srhGain.gain.linearRampToValueAtTime(1.15, now + 0.08);
+      srhGain.gain.setValueAtTime(1.15, now + fadeOutStart);
+      srhGain.gain.linearRampToValueAtTime(0.0001, now + srhDur);
+
+      srhSrc.connect(srhGain);
+      srhGain.connect(eventBus);
+      srhSrc.start(now, 0, srhDur);
+      stops.push(() => srhSrc.stop());
+    } else {
+      void loadSrhThemeBuffer(ctx);
+    }
+  }
+
+  // Use the real uploaded stadium crowd roar MP3 when decoded:
+  //   - Six / Milestone: 4.5s at max volume (1.0) with 1.0s smooth fade-out
+  //   - Four: shorter 2.8s at 0.62 volume with 1.0s smooth fade-out
+  if (crowdCheerBuffer) {
+    const clipDuration = isSix || withSrhTheme ? 4.5 : 2.8;
+    const clipOffset = Math.min(isSix ? 1.5 : 2.0, Math.max(0, crowdCheerBuffer.duration - clipDuration));
+    const maxVol = withSrhTheme ? 0.35 : isSix ? 0.45 : 0.32;
+    const fadeStart = Math.max(0.2, clipDuration - 1.0);
+
+    const realSrc = ctx.createBufferSource();
+    realSrc.buffer = crowdCheerBuffer;
+
+    const realGain = ctx.createGain();
+    realGain.gain.setValueAtTime(0.001, now);
+    realGain.gain.linearRampToValueAtTime(maxVol, now + 0.08);
+    realGain.gain.setValueAtTime(maxVol, now + fadeStart);
+    realGain.gain.linearRampToValueAtTime(0.0001, now + clipDuration);
+
+    realSrc.connect(realGain);
+    realGain.connect(eventBus);
+    realSrc.start(now, clipOffset, clipDuration);
+    stops.push(() => realSrc.stop());
+
+    if (ambientGain) {
+      ambientGain.gain.cancelScheduledValues(now);
+      ambientGain.gain.setValueAtTime(ambientGain.gain.value, now);
+      ambientGain.gain.linearRampToValueAtTime(AMBIENT_BASE_GAIN * (isSix ? 1.8 : 1.4), now + 0.3);
+      ambientGain.gain.linearRampToValueAtTime(AMBIENT_BASE_GAIN, now + clipDuration);
+    }
+    return;
+  }
+
+  // Trigger preload if not decoded yet and use procedural fallback for this hit
+  void loadCrowdCheerBuffer(ctx);
+
   const duration = isSix ? 3.5 : 2.3;
   const peakGain = isSix ? 0.42 : 0.28;
 
@@ -256,10 +399,11 @@ export function playCrowdCheer(enabled: boolean, intensity: "4" | "6" = "6"): vo
   roarSrc.connect(formant2);
   formant1.connect(roarGain);
   formant2.connect(roarGain);
-  roarGain.connect(ctx.destination);
+  roarGain.connect(eventBus);
 
   roarSrc.start(now, Math.random() * 1.5);
   roarSrc.stop(now + duration + 0.05);
+  stops.push(() => roarSrc.stop());
 
   // 2. Staggered crowd clapping transients
   const clapCount = isSix ? 16 : 9;
@@ -276,8 +420,9 @@ export function playCrowdCheer(enabled: boolean, intensity: "4" | "6" = "6"): vo
     cg.gain.exponentialRampToValueAtTime(0.001, t + 0.032);
     clap.connect(cf);
     cf.connect(cg);
-    cg.connect(ctx.destination);
+    cg.connect(eventBus);
     clap.start(t, Math.random() * 2, 0.038);
+    stops.push(() => clap.stop());
   }
 
   // 3. Distant stadium horn swell on a Six
@@ -295,9 +440,10 @@ export function playCrowdCheer(enabled: boolean, intensity: "4" | "6" = "6"): vo
       hg.gain.exponentialRampToValueAtTime(0.001, now + 1.5);
       horn.connect(hf);
       hf.connect(hg);
-      hg.connect(ctx.destination);
+      hg.connect(eventBus);
       horn.start(now + 0.15);
       horn.stop(now + 1.55);
+      stops.push(() => horn.stop());
     });
   }
 
@@ -318,6 +464,14 @@ export function playWicketStumps(enabled: boolean): void {
   const ctx = getCtx();
   if (!ctx) return;
 
+  stopActiveEventSounds();
+  const eventBus = ctx.createGain();
+  eventBus.gain.setValueAtTime(1, ctx.currentTime);
+  eventBus.connect(ctx.destination);
+  activeEventGain = eventBus;
+  const stops: Array<() => void> = [];
+  activeEventStops = stops;
+
   const now = ctx.currentTime;
 
   // 1. Realistic wooden stump clatter (3 rapid knocks)
@@ -334,8 +488,9 @@ export function playWicketStumps(enabled: boolean): void {
     kg.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
     knock.connect(kf);
     kf.connect(kg);
-    kg.connect(ctx.destination);
+    kg.connect(eventBus);
     knock.start(t, Math.random() * 2, 0.06);
+    stops.push(() => knock.stop());
   });
 
   // 2. Brief shocked crowd gasp ("Ooooh...")
@@ -352,8 +507,9 @@ export function playWicketStumps(enabled: boolean): void {
   gaspGain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
   gaspSrc.connect(gaspFilter);
   gaspFilter.connect(gaspGain);
-  gaspGain.connect(ctx.destination);
+  gaspGain.connect(eventBus);
   gaspSrc.start(now + 0.05, Math.random() * 1.5, 0.62);
+  stops.push(() => gaspSrc.stop());
 
   // 3. Pin-drop silence in the Uppal stands, followed by a hushed low murmur
   if (ambientGain) {
@@ -378,7 +534,8 @@ export function playWicketStumps(enabled: boolean): void {
     mg.gain.exponentialRampToValueAtTime(0.001, now + 3.0);
     murmur.connect(mf);
     mf.connect(mg);
-    mg.connect(ctx.destination);
+    mg.connect(eventBus);
     murmur.start(now + 0.5, 0, 2.55);
+    stops.push(() => murmur.stop());
   }
 }

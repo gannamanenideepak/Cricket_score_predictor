@@ -1,11 +1,20 @@
 import * as THREE from "three";
 import { VoxelTexturePack } from "./textures";
 
+export type ScoreboardEventBanner =
+  | "FOUR"
+  | "SIX"
+  | "OUT"
+  | "WIDE"
+  | "NOT OUT"
+  | "REVIEW";
+
 export interface ScoreboardState {
   total: number;
   wickets: number;
   overs: string;
   predicted: number | null;
+  eventBanner?: ScoreboardEventBanner | null;
 }
 
 export interface StumpSet {
@@ -27,6 +36,7 @@ export interface StadiumBuild {
   updateScoreboard: (state: ScoreboardState) => void;
   updateCrowd: (time: number, excitement: number, wicketCelebrate?: boolean) => void;
   updateAtmosphere: (time: number, isNight: boolean) => void;
+  updateDugoutBeacon: (time: number, hovered: boolean) => void;
   resetStumps: () => void;
   scatterLeftStumps: () => void;
   stepStumpPhysics: (dt: number) => void;
@@ -95,10 +105,14 @@ export function buildVoxelStadium(
   const orangeAccentMat = new THREE.MeshLambertMaterial({ map: textures.orangeAccent });
   const creamCanopyMat = new THREE.MeshLambertMaterial({
     map: textures.creamCanopy,
+    emissive: new THREE.Color(0xff5a00),
+    emissiveIntensity: 0,
     side: THREE.DoubleSide,
   });
   const beigeCanopyMat = new THREE.MeshLambertMaterial({
     map: textures.beigeCanopy,
+    emissive: new THREE.Color(0xff4d00),
+    emissiveIntensity: 0,
     side: THREE.DoubleSide,
   });
   const steelMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
@@ -196,6 +210,17 @@ export function buildVoxelStadium(
     c.position.set(cx, 0.06, 0);
     c.receiveShadow = true;
     root.add(c);
+  });
+
+  // Wide guidelines between popping crease (±8.8) and bowling crease (±10.5) at z = ±1.45
+  const wideLineGeo = new THREE.BoxGeometry(1.76, 0.11, 0.14);
+  [-9.65, 9.65].forEach((wx) => {
+    [-1.45, 1.45].forEach((wz) => {
+      const w = new THREE.Mesh(wideLineGeo, whiteMat);
+      w.position.set(wx, 0.06, wz);
+      w.receiveShadow = true;
+      root.add(w);
+    });
   });
 
   const leftStumps = createStumpSet(-10.5, oakMat, whiteMat);
@@ -381,6 +406,91 @@ export function buildVoxelStadium(
     "#ff5a00",
     "#111827"
   );
+
+  // Dedicated emissive materials for SRH dugout structure (roof, back wall, bench, pillars, SRH sign)
+  const dugoutGlowMats: THREE.MeshLambertMaterial[] = [];
+  battingDugout.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    if (obj.material instanceof THREE.MeshLambertMaterial) {
+      const glowMat = obj.material.clone();
+      glowMat.emissive = new THREE.Color(0xff7a00);
+      glowMat.emissiveIntensity = 0;
+      obj.material = glowMat;
+      dugoutGlowMats.push(glowMat);
+    } else if (obj.material instanceof THREE.MeshBasicMaterial) {
+      const glowMat = new THREE.MeshLambertMaterial({
+        map: obj.material.map,
+        color: obj.material.color.clone(),
+        emissive: new THREE.Color(0xff7a00),
+        emissiveMap: obj.material.map,
+        emissiveIntensity: 0,
+      });
+      obj.material = glowMat;
+      dugoutGlowMats.push(glowMat);
+    }
+  });
+
+  const dugoutGlowLight = new THREE.PointLight(0xff7a00, 0, 20);
+  dugoutGlowLight.position.set(0, 1.8, 0.4);
+  battingDugout.add(dugoutGlowLight);
+
+  // Interactive SRH Dugout beacon ring (ground) + floating pixel "★ SRH" marker
+  const beaconRingMat = new THREE.MeshBasicMaterial({
+    color: 0xff7a1a,
+    transparent: true,
+    opacity: 0.4,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const beaconRing = new THREE.Mesh(
+    new THREE.RingGeometry(5.0, 5.48, 48),
+    beaconRingMat
+  );
+  beaconRing.rotation.x = -Math.PI / 2;
+  beaconRing.position.set(0, 0.06, 0);
+  beaconRing.scale.set(1, 0.46, 1);
+  battingDugout.add(beaconRing);
+
+  const makeDugoutMarkerTexture = () => {
+    const c = document.createElement("canvas");
+    c.width = 160;
+    c.height = 52;
+    const ctx = c.getContext("2d")!;
+    ctx.clearRect(0, 0, 160, 52);
+
+    // Pixelated pill background + orange/gold border
+    ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
+    ctx.fillRect(4, 4, 152, 44);
+    ctx.strokeStyle = "#ff5a00";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(4, 4, 152, 44);
+    ctx.strokeStyle = "#fbbf24";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(8, 8, 144, 36);
+
+    ctx.fillStyle = "#fde68a";
+    ctx.font = 'bold 24px "JetBrains Mono", monospace';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("★ SRH", 80, 27);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  };
+
+  const dugoutMarker = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: makeDugoutMarkerTexture(),
+      transparent: true,
+      depthWrite: false,
+    })
+  );
+  dugoutMarker.position.set(0, 4.15, 0);
+  dugoutMarker.scale.set(3.4, 1.1, 1);
+  battingDugout.add(dugoutMarker);
   // RCB Bowling dugout (smaller, fewer players + support staff) on concrete apron behind right boundary
   const bowlingDugout = buildDugout(
     Math.cos(rcbAngle) * dugoutR,
@@ -978,7 +1088,64 @@ export function buildVoxelStadium(
   boardGroup.add(sbFace);
   root.add(boardGroup);
 
-  const updateScoreboard = (state: ScoreboardState) => {
+  const BANNER_STYLES: Record<
+    ScoreboardEventBanner,
+    { bg: string; accent: string; text: string; sub: string; glowHex: number }
+  > = {
+    SIX: {
+      bg: "#1e1b4b",
+      accent: "#fbbf24",
+      text: "#fef08a",
+      sub: "MAXIMUM!",
+      glowHex: 0xfbbf24,
+    },
+    FOUR: {
+      bg: "#0c192c",
+      accent: "#38bdf8",
+      text: "#e0f2fe",
+      sub: "BOUNDARY!",
+      glowHex: 0x38bdf8,
+    },
+    OUT: {
+      bg: "#2a0808",
+      accent: "#ef4444",
+      text: "#fecaca",
+      sub: "WICKET!",
+      glowHex: 0xef4444,
+    },
+    WIDE: {
+      bg: "#261a04",
+      accent: "#f59e0b",
+      text: "#fef3c7",
+      sub: "EXTRA RUN",
+      glowHex: 0xf59e0b,
+    },
+    "NOT OUT": {
+      bg: "#052e16",
+      accent: "#22c55e",
+      text: "#dcfce7",
+      sub: "DRS DECISION",
+      glowHex: 0x22c55e,
+    },
+    REVIEW: {
+      bg: "#2e1065",
+      accent: "#c084fc",
+      text: "#f3e8ff",
+      sub: "PLAYER REVIEW",
+      glowHex: 0xc084fc,
+    },
+  };
+
+  let bannerTimer: ReturnType<typeof setTimeout> | null = null;
+  let lastScoreState: Omit<ScoreboardState, "eventBanner"> = {
+    total: 181,
+    wickets: 5,
+    overs: "15.4",
+    predicted: 132,
+  };
+
+  const renderNormalScoreboard = (state: Omit<ScoreboardState, "eventBanner">) => {
+    sbCtx.shadowBlur = 0;
     sbCtx.fillStyle = "#11161b";
     sbCtx.fillRect(0, 0, 512, 256);
 
@@ -1019,7 +1186,74 @@ export function buildVoxelStadium(
       true
     );
 
+    boardGlow.intensity = 0;
     sbTex.needsUpdate = true;
+  };
+
+  const renderEventBanner = (
+    banner: ScoreboardEventBanner,
+    state: Omit<ScoreboardState, "eventBanner">
+  ) => {
+    const style = BANNER_STYLES[banner];
+    sbCtx.fillStyle = style.bg;
+    sbCtx.fillRect(0, 0, 512, 256);
+
+    sbCtx.strokeStyle = style.accent;
+    sbCtx.lineWidth = 8;
+    sbCtx.strokeRect(8, 8, 496, 240);
+
+    sbCtx.lineWidth = 2;
+    sbCtx.strokeRect(20, 20, 472, 216);
+
+    sbCtx.fillStyle = style.accent;
+    sbCtx.font = 'bold 22px "JetBrains Mono", monospace';
+    sbCtx.textAlign = "center";
+    sbCtx.fillText(style.sub, 256, 56);
+
+    sbCtx.save();
+    sbCtx.shadowColor = style.accent;
+    sbCtx.shadowBlur = 22;
+    sbCtx.fillStyle = style.text;
+    sbCtx.font =
+      banner === "NOT OUT"
+        ? 'bold 78px "JetBrains Mono", monospace'
+        : 'bold 92px "JetBrains Mono", monospace';
+    sbCtx.textAlign = "center";
+    sbCtx.fillText(banner, 256, 164);
+    sbCtx.restore();
+
+    sbCtx.fillStyle = "#f4edd8";
+    sbCtx.font = 'bold 22px "JetBrains Mono", monospace';
+    sbCtx.textAlign = "center";
+    sbCtx.fillText(`${state.total}/${state.wickets}  (${state.overs} OV)`, 256, 218);
+
+    boardGlow.color.setHex(style.glowHex);
+    boardGlow.intensity = 2.4;
+    sbTex.needsUpdate = true;
+  };
+
+  const updateScoreboard = (state: ScoreboardState) => {
+    lastScoreState = {
+      total: state.total,
+      wickets: state.wickets,
+      overs: state.overs,
+      predicted: state.predicted,
+    };
+
+    if (bannerTimer !== null) {
+      clearTimeout(bannerTimer);
+      bannerTimer = null;
+    }
+
+    if (state.eventBanner) {
+      renderEventBanner(state.eventBanner, lastScoreState);
+      bannerTimer = setTimeout(() => {
+        bannerTimer = null;
+        renderNormalScoreboard(lastScoreState);
+      }, 2000);
+    } else {
+      renderNormalScoreboard(lastScoreState);
+    }
   };
 
   // 6. 4 THIN GREY STEEL LATTICE FLOODLIGHT TOWERS (4 corners of the circular bowl for R = 48)
@@ -1084,12 +1318,12 @@ export function buildVoxelStadium(
   // Warm orange canopy uplights for Night mode (ref-2 & ref-3)
   const canopyUplights: THREE.PointLight[] = [];
   if (!isMobile) {
-    [0.2, 0.5, 0.8].forEach((frac) => {
+    [0.12, 0.37, 0.62, 0.87, 1.12, 1.37, 1.62, 1.87].forEach((frac) => {
       const a = Math.PI * frac;
-      const pl = new THREE.PointLight(0xff5a00, 0, 32);
+      const pl = new THREE.PointLight(0xff5a00, 0, 38);
       pl.position.set(
         Math.cos(a) * (tier1Start + 14.6),
-        15.5,
+        14.8,
         -Math.sin(a) * (tier1Start + 14.6)
       );
       root.add(pl);
@@ -1137,7 +1371,7 @@ export function buildVoxelStadium(
     birds.push(bg);
   }
 
-  // 360-degree Starfield Dome & Blocky Minecraft Moon (Night)
+  // 360-degree Starfield Dome (Night)
   const starGeo = new THREE.BufferGeometry();
   const starVerts: number[] = [];
   for (let i = 0; i < 650; i++) {
@@ -1156,27 +1390,6 @@ export function buildVoxelStadium(
     new THREE.PointsMaterial({ color: 0xfef9c3, size: 0.75, sizeAttenuation: true })
   );
   root.add(stars);
-
-  // Blocky Pixel Moon in Night Sky
-  const moonGroup = new THREE.Group();
-  moonGroup.position.set(32, 54, -85);
-  const moonCore = new THREE.Mesh(
-    new THREE.BoxGeometry(7.5, 7.5, 1.5),
-    new THREE.MeshBasicMaterial({ color: 0xfef9c3 })
-  );
-  const moonCrater1 = new THREE.Mesh(
-    new THREE.BoxGeometry(2.0, 2.0, 1.6),
-    new THREE.MeshBasicMaterial({ color: 0xe2d9a8 })
-  );
-  moonCrater1.position.set(-1.5, 1.4, 0.05);
-  const moonCrater2 = new THREE.Mesh(
-    new THREE.BoxGeometry(1.5, 1.5, 1.6),
-    new THREE.MeshBasicMaterial({ color: 0xe2d9a8 })
-  );
-  moonCrater2.position.set(1.8, -1.6, 0.05);
-  moonGroup.add(moonCore, moonCrater1, moonCrater2);
-  moonGroup.lookAt(0, 0, 0);
-  root.add(moonGroup);
 
   // Crowd & Flags Animation
   const dummy = new THREE.Object3D();
@@ -1256,7 +1469,6 @@ export function buildVoxelStadium(
     minuteHand.rotation.z = -time * 0.6;
     hourHand.rotation.z = -time * 0.08;
     stars.visible = isNight;
-    moonGroup.visible = isNight;
     boardGlow.intensity = isNight ? 3.8 : 0;
 
     clouds.forEach((c, idx) => {
@@ -1279,8 +1491,28 @@ export function buildVoxelStadium(
       (cone.material as THREE.MeshBasicMaterial).opacity = isNight ? 0.075 : 0;
     });
     canopyUplights.forEach((pl) => {
-      pl.intensity = isNight ? 45 : 0;
+      pl.intensity = isNight ? 60 : 0;
     });
+    creamCanopyMat.emissiveIntensity = isNight ? 0.36 : 0;
+    beigeCanopyMat.emissiveIntensity = isNight ? 0.32 : 0;
+  };
+
+  const updateDugoutBeacon = (time: number, hovered: boolean) => {
+    const pulse = 0.5 + 0.5 * Math.sin(time * (hovered ? 5.2 : 2.6));
+    beaconRingMat.opacity = hovered ? 0.72 + pulse * 0.24 : 0.28 + pulse * 0.2;
+    beaconRingMat.color.setHex(hovered ? 0xfacc15 : 0xff6b1a);
+    const ringScale = hovered ? 1.25 + pulse * 0.06 : 1.0 + pulse * 0.03;
+    beaconRing.scale.set(ringScale, ringScale * 0.46, 1);
+
+    dugoutMarker.position.y = (hovered ? 5.1 : 4.15) + Math.sin(time * 2.4) * 0.16;
+    const markerScale = hovered ? 1.65 : 1.0;
+    dugoutMarker.scale.set(3.4 * markerScale, 1.1 * markerScale, 1);
+
+    const glowIntensity = hovered ? 0.55 + pulse * 0.35 : 0;
+    dugoutGlowMats.forEach((mat) => {
+      mat.emissiveIntensity = glowIntensity;
+    });
+    dugoutGlowLight.intensity = hovered ? 18 + pulse * 10 : 0;
   };
 
   let stumpsScattered = false;
@@ -1336,6 +1568,7 @@ export function buildVoxelStadium(
     updateScoreboard,
     updateCrowd,
     updateAtmosphere,
+    updateDugoutBeacon,
     resetStumps,
     scatterLeftStumps,
     stepStumpPhysics,

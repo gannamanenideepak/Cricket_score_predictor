@@ -3,16 +3,44 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { createVoxelTextures } from "./textures";
 import { buildVoxelStadium, ScoreboardState } from "./stadiumBuilder";
-import { animateRig, createPlayerRig, PlayerRig, RigPose } from "./playerRig";
+import { animateRig, BattingShotType, createPlayerRig, PlayerRig, RigPose } from "./playerRig";
+import { evaluateLBW, type LBWResult } from "./lbwEngine";
 import type { CricketFormat } from "../types/cricket";
 
-export type MatchEventType = "bowl" | "4" | "6" | "wicket" | "run" | "dot" | "discuss";
-export type WicketKind = "bowled" | "keeper_catch" | "fielder_catch" | "run_out";
+export type { BattingShotType };
+export type LbwEvaluation = LBWResult;
+export type MatchEventType = "bowl" | "4" | "6" | "wicket" | "run" | "1" | "2" | "misfield" | "dot" | "wide" | "discuss";
+export type WicketKind = "bowled" | "keeper_catch" | "fielder_catch" | "run_out" | "lbw";
+export type BowlingActionType =
+  | "yorker"
+  | "bouncer"
+  | "good_length"
+  | "seam"
+  | "outswinger"
+  | "inswinger"
+  | "offspin"
+  | "legspin"
+  | "wide";
+
+export interface PlayEventOptions {
+  wicketMode?: WicketKind;
+  shot?: BattingShotType;
+  bowling?: BowlingActionType;
+}
+
+export type UmpireDecisionBanner = "FOUR" | "SIX" | "OUT" | "WIDE" | "NOT OUT";
 
 export interface StadiumSceneHandle {
   updateScore: (state: ScoreboardState) => void;
-  playEvent: (eventType: MatchEventType, wicketMode?: WicketKind) => void;
+  playEvent: (eventType: MatchEventType, options?: WicketKind | PlayEventOptions) => number;
+  triggerReview: (
+    side: "batting" | "bowling",
+    lbwEval?: LbwEvaluation,
+    onFieldOut?: boolean
+  ) => number;
   resetCamera: () => void;
+  enterBirdsEye: () => void;
+  exitBirdsEye: () => void;
   updateMatchContext: (overs: number, format: CricketFormat) => void;
 }
 
@@ -22,10 +50,16 @@ interface StadiumScene3DProps {
   reducedMotion: boolean;
   overs?: number;
   format?: CricketFormat;
+  vaultOpen?: boolean;
   onEnterStadium?: () => void;
   onOrbitActiveChange?: (active: boolean) => void;
   onBallHit?: () => void;
+  onLbwResult?: (res: LbwEvaluation) => void;
+  onUmpireDecision?: (decision: UmpireDecisionBanner) => void;
   onEventComplete?: () => void;
+  onDugoutHover?: (hovered: boolean) => void;
+  onDugoutScreenPos?: (pos: { x: number; y: number } | null) => void;
+  onDugoutClick?: () => void;
 }
 
 export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps>(
@@ -36,10 +70,16 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
       reducedMotion,
       overs = 15.4,
       format = "ipl",
+      vaultOpen = false,
       onEnterStadium,
       onOrbitActiveChange,
       onBallHit,
+      onLbwResult,
+      onUmpireDecision,
       onEventComplete,
+      onDugoutHover,
+      onDugoutScreenPos,
+      onDugoutClick,
     },
     ref
   ) => {
@@ -49,32 +89,55 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
     const reducedMotionRef = useRef(reducedMotion);
     const oversRef = useRef(overs);
     const formatRef = useRef<CricketFormat>(format);
+    const vaultOpenRef = useRef(vaultOpen);
     const onEnterStadiumRef = useRef(onEnterStadium);
     const onOrbitActiveChangeRef = useRef(onOrbitActiveChange);
     const onBallHitRef = useRef(onBallHit);
+    const onLbwResultRef = useRef(onLbwResult);
+    const onUmpireDecisionRef = useRef(onUmpireDecision);
     const onEventCompleteRef = useRef(onEventComplete);
+    const onDugoutHoverRef = useRef(onDugoutHover);
+    const onDugoutScreenPosRef = useRef(onDugoutScreenPos);
+    const onDugoutClickRef = useRef(onDugoutClick);
 
     isNightRef.current = isNight;
     enteredStadiumRef.current = enteredStadium;
     reducedMotionRef.current = reducedMotion;
     oversRef.current = overs;
     formatRef.current = format;
+    vaultOpenRef.current = vaultOpen;
     onEnterStadiumRef.current = onEnterStadium;
     onOrbitActiveChangeRef.current = onOrbitActiveChange;
     onBallHitRef.current = onBallHit;
+    onLbwResultRef.current = onLbwResult;
+    onUmpireDecisionRef.current = onUmpireDecision;
     onEventCompleteRef.current = onEventComplete;
+    onDugoutHoverRef.current = onDugoutHover;
+    onDugoutScreenPosRef.current = onDugoutScreenPos;
+    onDugoutClickRef.current = onDugoutClick;
 
     const apiRef = useRef<{
       updateScore: (s: ScoreboardState) => void;
-      playEvent: (e: MatchEventType, wicketMode?: WicketKind) => void;
+      playEvent: (e: MatchEventType, options?: WicketKind | PlayEventOptions) => number;
+      triggerReview: (
+        side: "batting" | "bowling",
+        lbwEval?: LbwEvaluation,
+        onFieldOut?: boolean
+      ) => number;
       resetCamera: () => void;
+      enterBirdsEye: () => void;
+      exitBirdsEye: () => void;
       updateMatchContext: (overs: number, format: CricketFormat) => void;
     } | null>(null);
 
     useImperativeHandle(ref, () => ({
       updateScore: (state) => apiRef.current?.updateScore(state),
-      playEvent: (eventType, wicketMode) => apiRef.current?.playEvent(eventType, wicketMode),
+      playEvent: (eventType, options) => apiRef.current?.playEvent(eventType, options) ?? 1500,
+      triggerReview: (side, lbwEval, onFieldOut) =>
+        apiRef.current?.triggerReview(side, lbwEval, onFieldOut) ?? 3400,
       resetCamera: () => apiRef.current?.resetCamera(),
+      enterBirdsEye: () => apiRef.current?.enterBirdsEye(),
+      exitBirdsEye: () => apiRef.current?.exitBirdsEye(),
       updateMatchContext: (ov, fmt) => apiRef.current?.updateMatchContext(ov, fmt),
     }));
 
@@ -175,11 +238,11 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
 
       // Build articulated Minecraft player rigs
       const batsman = createPlayerRig("batsman", textures.srhShirt);
-      batsman.root.position.set(-8.6, 0.14, 0.2);
+      batsman.root.position.set(-8.6, 0.14, -0.18);
       batsman.root.rotation.y = Math.PI * 0.5; // face +X (right)
 
       const nonStriker = createPlayerRig("nonstriker", textures.srhShirt);
-      nonStriker.root.position.set(9.8, 0.14, -1.4);
+      nonStriker.root.position.set(8.8, 0.14, -1.35);
       nonStriker.root.rotation.y = -Math.PI * 0.5; // face -X (left)
 
       const bowler = createPlayerRig("bowler");
@@ -283,25 +346,254 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
       let crowdExcitement = 0;
       let wicketCelebrate = false;
       let shakeTimer = 0;
-      type DeliveryLength = "yorker" | "full" | "good" | "short";
-      let deliveryLength: DeliveryLength = "good";
-      let bounceX = -3.6;
-      let bounceZ = 0.05;
+      let isPowerplay =
+        (Number.isFinite(oversRef.current) && oversRef.current >= 0 ? oversRef.current : 0) <
+        (formatRef.current === "odi" ? 10 : 6);
+      let powerplaySignalTimer = 0;
+      let lastLbwResult: LbwEvaluation | null = null;
+      let reviewActive = false;
+      let reviewTime = 0;
+      let reviewSide: "batting" | "bowling" = "batting";
+      let reviewEval: LbwEvaluation | null = null;
+      let reviewOnFieldOut = false;
+      let decisionEmitted = false;
+      let lbwShotOffered = true;
+      let activeBowling: BowlingActionType = "good_length";
+      let isSpinBowling = false;
+      let bowlerStartX = 21.5;
+      let runUpDuration = 1.05;
+      let deliveryDuration = 0.45;
+      let releaseZ = 0.1;
+      let bounceX = -3.8;
+      let bounceZ = 0.35;
       let batContactY = 0.95;
-      let batZ = 0.05;
+      let batZ = 0.35;
       let shotRad = 0;
       let sixPeakY = 13;
-      let shotChoice: "drive" | "pull" | "lofted" = "drive";
+      let activeShotPose: BattingShotType = "cover_drive";
       let wicketKind: WicketKind = "bowled";
       let runOutStumpsBroken = false;
       let wicketBatMood: "sad" | "angry" = "sad";
       let dotKind: "block" | "play_and_miss" = "block";
+      let keeperEdgeZ = 1.65;
       let ballStart = new THREE.Vector3();
       let ballEnd = new THREE.Vector3();
       let activeFielderIdx = 2;
+      let chaserIdx = 2;
+      const chaserPos = new THREE.Vector3();
+      const returnThrowTarget = new THREE.Vector3(-12.5, 1.0, 0);
+      let returnThrow = false;
+      const misfieldEnd = new THREE.Vector3();
       let fielderMid = new THREE.Vector3();
 
+      const findNearestFielder = (target: THREE.Vector3): number => {
+        let bestIdx = 0;
+        let bestDistSq = Infinity;
+        for (let i = 0; i < fielders.length; i++) {
+          const dSq = fielders[i].root.position.distanceToSquared(target);
+          if (dSq < bestDistSq) {
+            bestDistSq = dSq;
+            bestIdx = i;
+          }
+        }
+        return bestIdx;
+      };
+
+      const ALL_BOWLING_ACTIONS: BowlingActionType[] = [
+        "yorker",
+        "bouncer",
+        "good_length",
+        "seam",
+        "outswinger",
+        "inswinger",
+        "offspin",
+        "legspin",
+      ];
+
+      const getShotAngleDeg = (shot: BattingShotType): number => {
+        const randRange = (min: number, max: number) => min + Math.random() * (max - min);
+        switch (shot) {
+          case "cover_drive":
+            return randRange(35, 65);
+          case "straight_drive":
+            return randRange(-12, 12);
+          case "on_drive":
+            return randRange(-42, -18);
+          case "sweep":
+            return randRange(-115, -75);
+          case "forward_defense":
+            return randRange(-15, 15);
+          case "pull_shot":
+            return randRange(-85, -45);
+          case "square_cut":
+            return randRange(75, 110);
+          case "back_foot_punch":
+            return randRange(15, 45);
+          case "reverse_sweep":
+            return randRange(80, 125);
+          case "scoop":
+            return 180 + randRange(-15, 15); // -165°..+165° over keeper toward -X boundary
+          case "upper_cut":
+            return randRange(125, 155);
+          case "helicopter_shot":
+            return randRange(-70, -35);
+        }
+      };
+
+      const pickDefaultShot = (ev: MatchEventType, bowling: BowlingActionType): BattingShotType => {
+        if (ev === "dot") {
+          return dotKind === "block" ? "forward_defense" : "cover_drive";
+        }
+        if (ev === "6") {
+          if (bowling === "yorker") return Math.random() > 0.4 ? "helicopter_shot" : "scoop";
+          if (bowling === "bouncer") return Math.random() > 0.35 ? "pull_shot" : "upper_cut";
+          if (bowling === "offspin" || bowling === "legspin") {
+            return Math.random() > 0.5 ? "on_drive" : "sweep";
+          }
+          const lofted: BattingShotType[] = ["helicopter_shot", "straight_drive", "on_drive", "pull_shot"];
+          return lofted[Math.floor(Math.random() * lofted.length)];
+        }
+        if (bowling === "bouncer") return Math.random() > 0.4 ? "pull_shot" : "upper_cut";
+        if (bowling === "yorker") return Math.random() > 0.5 ? "straight_drive" : "helicopter_shot";
+        if (bowling === "offspin" || bowling === "legspin") {
+          return Math.random() > 0.45 ? "sweep" : "reverse_sweep";
+        }
+        const shots: BattingShotType[] = [
+          "cover_drive",
+          "straight_drive",
+          "on_drive",
+          "square_cut",
+          "back_foot_punch",
+        ];
+        return shots[Math.floor(Math.random() * shots.length)];
+      };
+
       let resettingCamera = false;
+      let prevVaultOpen = Boolean(vaultOpenRef.current);
+      let savedPreVaultPos: THREE.Vector3 | null = null;
+      let savedPreVaultTarget: THREE.Vector3 | null = null;
+      let birdsEyeTransition: {
+        active: boolean;
+        elapsed: number;
+        duration: number;
+        fromPos: THREE.Vector3;
+        fromTarget: THREE.Vector3;
+        toPos: THREE.Vector3;
+        toTarget: THREE.Vector3;
+      } | null = null;
+
+      const startBirdsEye = () => {
+        if (!prevVaultOpen) {
+          savedPreVaultPos = camera.position.clone();
+          savedPreVaultTarget = controls.target.clone();
+        }
+        prevVaultOpen = true;
+        resettingCamera = false;
+        const isPortrait = container.clientWidth < container.clientHeight;
+        birdsEyeTransition = {
+          active: true,
+          elapsed: 0,
+          duration: 0.9,
+          fromPos: camera.position.clone(),
+          fromTarget: controls.target.clone(),
+          toPos: isPortrait ? new THREE.Vector3(0, 86, 42) : new THREE.Vector3(0, 74, 34),
+          toTarget: new THREE.Vector3(0, 2, 0),
+        };
+      };
+
+      const stopBirdsEye = () => {
+        prevVaultOpen = false;
+        resettingCamera = false;
+        const fallbackPos = enteredStadiumRef.current ? broadcastPos : aerialPos;
+        const fallbackTarget = enteredStadiumRef.current ? broadcastTarget : aerialTarget;
+        birdsEyeTransition = {
+          active: true,
+          elapsed: 0,
+          duration: 0.9,
+          fromPos: camera.position.clone(),
+          fromTarget: controls.target.clone(),
+          toPos: (savedPreVaultPos ?? fallbackPos).clone(),
+          toTarget: (savedPreVaultTarget ?? fallbackTarget).clone(),
+        };
+      };
+
+      // Raycasting for SRH Batting Dugout hover & click
+      const raycaster = new THREE.Raycaster();
+      const pointerNdc = new THREE.Vector2();
+      const dugoutAnchorVec = new THREE.Vector3();
+      let dugoutHovered = false;
+      let lastDugoutScreenPos: { x: number; y: number } | null = null;
+      let pointerDownPos: { x: number; y: number } | null = null;
+
+      const emitDugoutScreenPos = (next: { x: number; y: number } | null) => {
+        if (next === null) {
+          if (lastDugoutScreenPos !== null) {
+            lastDugoutScreenPos = null;
+            onDugoutScreenPosRef.current?.(null);
+          }
+          return;
+        }
+        if (
+          lastDugoutScreenPos === null ||
+          Math.abs(lastDugoutScreenPos.x - next.x) >= 0.5 ||
+          Math.abs(lastDugoutScreenPos.y - next.y) >= 0.5
+        ) {
+          lastDugoutScreenPos = next;
+          onDugoutScreenPosRef.current?.(next);
+        }
+      };
+
+      const updatePointerNdc = (clientX: number, clientY: number) => {
+        const rect = renderer.domElement.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return false;
+        pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+        pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+        return true;
+      };
+
+      const setDugoutHoverState = (hovered: boolean) => {
+        if (hovered === dugoutHovered) return;
+        dugoutHovered = hovered;
+        container.style.cursor = hovered ? "pointer" : "";
+        onDugoutHoverRef.current?.(hovered);
+        if (!hovered) {
+          emitDugoutScreenPos(null);
+        }
+      };
+
+      const handlePointerDown = (e: PointerEvent) => {
+        pointerDownPos = { x: e.clientX, y: e.clientY };
+      };
+
+      const handlePointerMove = (e: PointerEvent) => {
+        if (!updatePointerNdc(e.clientX, e.clientY)) return;
+        raycaster.setFromCamera(pointerNdc, camera);
+        const hits = raycaster.intersectObject(stadium.battingDugout, true);
+        setDugoutHoverState(hits.length > 0);
+      };
+
+      const handlePointerUp = (e: PointerEvent) => {
+        if (!pointerDownPos) return;
+        const dragDist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+        pointerDownPos = null;
+        if (dragDist >= 6) return;
+        if (!updatePointerNdc(e.clientX, e.clientY)) return;
+        raycaster.setFromCamera(pointerNdc, camera);
+        const hits = raycaster.intersectObject(stadium.battingDugout, true);
+        if (hits.length > 0) {
+          onDugoutClickRef.current?.();
+        }
+      };
+
+      const handlePointerLeave = () => {
+        pointerDownPos = null;
+        setDugoutHoverState(false);
+      };
+
+      renderer.domElement.addEventListener("pointerdown", handlePointerDown);
+      renderer.domElement.addEventListener("pointermove", handlePointerMove);
+      renderer.domElement.addEventListener("pointerup", handlePointerUp);
+      renderer.domElement.addEventListener("pointerleave", handlePointerLeave);
 
       const resetEventState = (bowlerX = 14.5) => {
         ballMesh.visible = false;
@@ -309,13 +601,16 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
         crowdExcitement = 0;
         wicketCelebrate = false;
         runOutStumpsBroken = false;
+        returnThrow = false;
         stadium.resetStumps();
         bowler.root.position.set(bowlerX, 0.14, 0);
         bowler.root.rotation.set(0, -Math.PI * 0.5, 0);
         keeper.root.position.set(-13.2, 0.14, 0);
         keeper.root.rotation.set(0, Math.PI * 0.5, 0);
-        batsman.root.position.set(-8.6, 0.14, 0.2);
-        nonStriker.root.position.set(9.8, 0.14, -1.4);
+        batsman.root.position.set(-8.6, 0.14, -0.18);
+        batsman.root.rotation.set(0, Math.PI * 0.5, 0);
+        nonStriker.root.position.set(8.8, 0.14, -1.35);
+        nonStriker.root.rotation.set(0, -Math.PI * 0.5, 0);
       };
 
       apiRef.current = {
@@ -325,74 +620,171 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
         resetCamera: () => {
           resettingCamera = true;
         },
+        enterBirdsEye: startBirdsEye,
+        exitBirdsEye: stopBirdsEye,
         updateMatchContext: (ov, fmt) => {
           oversRef.current = ov;
           formatRef.current = fmt;
+          const safeOv = Number.isFinite(ov) && ov >= 0 ? ov : 0;
+          const ppLimit = fmt === "odi" ? 10 : 6;
+          const nextIsPowerplay = safeOv < ppLimit;
+          if (nextIsPowerplay !== isPowerplay) {
+            isPowerplay = nextIsPowerplay;
+            powerplaySignalTimer = 2.2;
+          }
           const coords = getFieldCoords(ov, fmt);
           coords.forEach(([fx, fz], idx) => {
             fielderTargets[idx].set(fx, 0.08, fz);
           });
         },
-        playEvent: (ev, wicketMode) => {
+        triggerReview: (side, lbwEval, onFieldOut) => {
+          if (reducedMotionRef.current) {
+            reviewActive = false;
+            onEventCompleteRef.current?.();
+            return 0;
+          }
+          activeEvent = null;
+          resetEventState(14.5);
+          reviewActive = true;
+          reviewTime = 0;
+          reviewSide = side;
+          reviewEval = lbwEval ?? lastLbwResult;
+          reviewOnFieldOut = onFieldOut ?? (side === "bowling");
+          return 3400;
+        },
+        playEvent: (ev, options) => {
           if (reducedMotionRef.current) {
             activeEvent = null;
+            reviewActive = false;
             resetEventState(14.5);
             onEventCompleteRef.current?.();
-            return;
+            return 0;
           }
-          resetEventState(ev === "run" || ev === "discuss" ? 14.5 : 16.5);
-          activeEvent = ev;
+          reviewActive = false;
+          const opts: PlayEventOptions =
+            typeof options === "string" ? { wicketMode: options } : options ?? {};
+          const normalizedEv: MatchEventType = ev === "run" ? "1" : ev;
+
+          activeBowling =
+            opts.bowling ??
+            (normalizedEv === "wide"
+              ? "wide"
+              : ALL_BOWLING_ACTIONS[Math.floor(Math.random() * ALL_BOWLING_ACTIONS.length)]);
+          isSpinBowling = activeBowling === "offspin" || activeBowling === "legspin";
+          bowlerStartX = isSpinBowling ? 13.8 : 21.5;
+          runUpDuration = isSpinBowling ? 0.7 : 1.05;
+          deliveryDuration = isSpinBowling ? 0.85 : 0.45;
+
+          resetEventState(normalizedEv === "discuss" ? 14.5 : bowlerStartX);
+          activeEvent = normalizedEv;
           eventTime = 0;
           hitTriggered = false;
-          const lengths: { kind: DeliveryLength; x: number; y: number }[] = [
-            { kind: "yorker", x: -7.6, y: 0.32 },
-            { kind: "full", x: -5.6, y: 0.62 },
-            { kind: "good", x: -3.6, y: 0.95 },
-            { kind: "short", x: -1.4, y: 1.38 },
-          ];
-          const lenPick = lengths[Math.floor(Math.random() * lengths.length)];
-          deliveryLength = lenPick.kind;
-          bounceX = lenPick.x;
-          batContactY = lenPick.y;
+          decisionEmitted = false;
 
-          const lineOptions = [0.55, 0.05, -0.45]; // off (+Z), middle, leg (-Z)
-          const lineBaseZ = lineOptions[Math.floor(Math.random() * lineOptions.length)];
-          const swingZ = (Math.random() - 0.5) * 0.22;
-          const seamZ = (Math.random() - 0.5) * 0.16;
-          bounceZ = lineBaseZ + swingZ;
-          batZ = bounceZ + seamZ;
-
-          let deg: number;
-          if (deliveryLength === "short" || bounceZ < -0.2) {
-            deg = -25 - Math.random() * 120; // -25° to -145° (pull/flick/sweep/fine leg, -Z)
-          } else if (bounceZ > 0.2) {
-            deg = 20 + Math.random() * 85; // +20° to +105° (cover drive/extra cover/square cut, +Z)
-          } else {
-            deg = -25 + Math.random() * 50; // -25° to +25° (straight drive/long-off/long-on, +X)
+          switch (activeBowling) {
+            case "wide": {
+              const wideSign = Math.random() > 0.35 ? 1 : -1;
+              bounceX = -4.5;
+              releaseZ = wideSign * 0.35;
+              bounceZ = wideSign * 1.48;
+              batZ = wideSign * 1.85;
+              batContactY = 0.85;
+              break;
+            }
+            case "yorker":
+              bounceX = -7.6;
+              releaseZ = 0.12;
+              bounceZ = 0.15;
+              batZ = 0.15;
+              batContactY = 0.28;
+              break;
+            case "bouncer":
+              bounceX = -1.2;
+              releaseZ = 0.1;
+              bounceZ = 0.12;
+              batZ = 0.12;
+              batContactY = 1.48;
+              break;
+            case "good_length":
+              bounceX = -3.8;
+              releaseZ = 0.15;
+              bounceZ = 0.35;
+              batZ = 0.35;
+              batContactY = 0.95;
+              break;
+            case "seam":
+              bounceX = -4.2;
+              releaseZ = 0.15;
+              bounceZ = 0.3;
+              batZ = bounceZ + (Math.random() > 0.5 ? 0.32 : -0.32);
+              batContactY = 0.92;
+              break;
+            case "outswinger":
+              bounceX = -5.2;
+              releaseZ = 0.05;
+              bounceZ = 0.45;
+              batZ = 0.65;
+              batContactY = 0.72;
+              break;
+            case "inswinger":
+              bounceX = -5.2;
+              releaseZ = 0.35;
+              bounceZ = 0.0;
+              batZ = -0.25;
+              batContactY = 0.72;
+              break;
+            case "offspin":
+              bounceX = -5.4;
+              releaseZ = 0.2;
+              bounceZ = 0.55;
+              batZ = -0.15;
+              batContactY = 0.68;
+              break;
+            case "legspin":
+              bounceX = -5.6;
+              releaseZ = -0.05;
+              bounceZ = -0.35;
+              batZ = 0.48;
+              batContactY = 0.68;
+              break;
           }
-          shotRad = THREE.MathUtils.degToRad(deg);
-          sixPeakY = 11 + Math.random() * 5; // 11..16
 
-          shotChoice =
-            ev === "6"
-              ? "lofted"
-              : deliveryLength === "short" || bounceZ < -0.2
-                ? "pull"
-                : "drive";
+          if (normalizedEv === "dot") {
+            dotKind = opts.shot === "forward_defense" ? "block" : Math.random() > 0.45 ? "block" : "play_and_miss";
+            if (dotKind === "play_and_miss" && batContactY < 1.38 && Math.abs(batZ) < 0.55) {
+              batZ = batZ >= 0 ? 0.58 + Math.random() * 0.28 : -0.58 - Math.random() * 0.25;
+              if (Math.abs(bounceZ) < 0.42) {
+                bounceZ = batZ * 0.85;
+              }
+            }
+          }
 
-          if (ev === "wicket") {
+          activeShotPose = opts.shot ?? pickDefaultShot(normalizedEv, activeBowling);
+          shotRad = THREE.MathUtils.degToRad(getShotAngleDeg(activeShotPose));
+          sixPeakY =
+            activeShotPose === "helicopter_shot"
+              ? 14 + Math.random() * 3
+              : activeShotPose === "scoop" || activeShotPose === "upper_cut"
+                ? 10.5 + Math.random() * 3
+                : 11 + Math.random() * 4;
+
+          if (normalizedEv === "wicket") {
             activeFielderIdx = Math.floor(Math.random() * fielders.length);
-            if (wicketMode) {
-              wicketKind = wicketMode;
+            chaserIdx = activeFielderIdx;
+            if (opts.wicketMode) {
+              wicketKind = opts.wicketMode;
             } else {
-              const r = Math.random();
-              wicketKind =
-                r < 0.25 ? "bowled" : r < 0.5 ? "keeper_catch" : r < 0.75 ? "fielder_catch" : "run_out";
+              const kinds: WicketKind[] = ["bowled", "keeper_catch", "fielder_catch", "run_out", "lbw"];
+              wicketKind = kinds[Math.floor(Math.random() * kinds.length)];
+            }
+            if (wicketKind === "lbw") {
+              batZ = -0.18 + (Math.random() - 0.5) * 0.28;
+              batContactY = 0.55 + Math.random() * 0.2;
+              lbwShotOffered = opts.shot ? true : Math.random() > 0.25;
             }
             wicketBatMood = Math.random() > 0.35 ? "sad" : "angry";
-          } else if (ev === "dot") {
-            dotKind = Math.random() > 0.45 ? "block" : "play_and_miss";
           }
+          return Math.round((runUpDuration + deliveryDuration) * 1000);
         },
       };
 
@@ -414,35 +806,38 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
 
         // Default poses
         let batPose: RigPose = "idle";
+        let batProgress = 0;
         let nonStrikerPose: RigPose = "idle";
         let bowlPose: RigPose = "idle";
+        let bowlProgress = 0;
         let keeperPose: RigPose = "idle";
         let umpPose: RigPose = "idle";
         let fielderPose: RigPose = "idle";
         let huddleOverride = false;
+        const deliveryEnd = runUpDuration + deliveryDuration;
+        const shotDuration =
+          activeEvent === "2" || activeEvent === "misfield"
+            ? 2.3
+            : activeEvent === "1"
+              ? 1.85
+              : 1.45;
+        const shotEnd = deliveryEnd + shotDuration;
 
-        if (reducedMotionRef.current && activeEvent) {
+        if (reducedMotionRef.current && (activeEvent || reviewActive)) {
           activeEvent = null;
+          reviewActive = false;
           resetEventState(14.5);
           onEventCompleteRef.current?.();
+        }
+
+        if (powerplaySignalTimer > 0) {
+          powerplaySignalTimer = Math.max(0, powerplaySignalTimer - dt);
         }
 
         if (activeEvent) {
           eventTime += dt;
 
-          if (activeEvent === "run") {
-            const p = Math.min(eventTime / 1.4, 1);
-            batPose = "run";
-            nonStrikerPose = "run";
-            batsman.root.position.x = THREE.MathUtils.lerp(-8.6, 8.6, p);
-            nonStriker.root.position.x = THREE.MathUtils.lerp(9.8, -8.6, p);
-            if (p >= 1) {
-              batsman.root.position.set(-8.6, 0.14, 0.2);
-              nonStriker.root.position.set(9.8, 0.14, -1.4);
-              activeEvent = null;
-              onEventCompleteRef.current?.();
-            }
-          } else if (activeEvent === "discuss") {
+          if (activeEvent === "discuss") {
             huddleOverride = true;
             const gatherCenter = new THREE.Vector3(13.8, 0.08, 6.2);
             const bowlerSpot = new THREE.Vector3(13.0, 0.14, 5.6);
@@ -472,18 +867,24 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
               onEventCompleteRef.current?.();
             }
           } else {
-            // 0..0.85s: Bowler run-up + non-striker backs up
-            if (eventTime < 0.85) {
-              const p = eventTime / 0.85;
-              bowlPose = "run";
-              bowler.root.position.x = THREE.MathUtils.lerp(16.5, 10.2, p);
+            // Non-striker backs up as bowler approaches release through delivery
+            if (eventTime >= 0.45 && eventTime < deliveryEnd) {
+              const backUpP = Math.min((eventTime - 0.45) / Math.max(0.01, deliveryEnd - 0.45), 1);
               nonStrikerPose = "run";
-              nonStriker.root.position.x = THREE.MathUtils.lerp(9.8, 7.6, p);
+              nonStriker.root.position.x = THREE.MathUtils.lerp(8.8, 7.4, backUpP);
             }
-            // 0.85..1.45s: Delivery & ball travels to batsman
-            else if (eventTime < 1.45) {
-              const p = (eventTime - 0.85) / 0.6;
-              bowlPose = "bowl";
+
+            // 0..runUpDuration: Bowler run-up
+            if (eventTime < runUpDuration) {
+              const p = eventTime / runUpDuration;
+              bowlPose = "run";
+              bowler.root.position.x = THREE.MathUtils.lerp(bowlerStartX, 10.2, p);
+            }
+            // runUpDuration..deliveryEnd: Delivery & ball travels to batsman
+            else if (eventTime < deliveryEnd) {
+              const p = (eventTime - runUpDuration) / deliveryDuration;
+              bowlPose = isSpinBowling ? "spin_bowl" : "bowl";
+              bowlProgress = p;
               ballMesh.visible = true;
               const bounceP = (9.8 - bounceX) / 18.0; // 9.8 -> -8.2 = 18.0m
               let bx: number;
@@ -492,52 +893,141 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
               if (p < bounceP) {
                 const u = p / bounceP;
                 bx = THREE.MathUtils.lerp(9.8, bounceX, u);
-                bz = THREE.MathUtils.lerp(0.1, bounceZ, Math.pow(u, 1.35));
-                by = THREE.MathUtils.lerp(1.85, 0.18, u) + 0.42 * u * (1 - u);
+                const swingCurve =
+                  activeBowling === "outswinger" || activeBowling === "inswinger" ? 1.65 : 1.35;
+                bz = THREE.MathUtils.lerp(releaseZ, bounceZ, Math.pow(u, swingCurve));
+                const preArc = isSpinBowling ? 0.85 : 0.42;
+                by = THREE.MathUtils.lerp(1.85, 0.18, u) + preArc * u * (1 - u);
               } else {
                 const v = (p - bounceP) / (1 - bounceP);
                 bx = THREE.MathUtils.lerp(bounceX, -8.2, v);
                 bz = THREE.MathUtils.lerp(bounceZ, batZ, v);
-                const corArc = deliveryLength === "yorker" || deliveryLength === "full" ? 0.12 : 0.28;
+                const corArc =
+                  activeBowling === "yorker"
+                    ? 0.08
+                    : activeBowling === "bouncer"
+                      ? 0.34
+                      : isSpinBowling
+                        ? 0.32
+                        : 0.24;
                 by = THREE.MathUtils.lerp(0.18, batContactY, v) + corArc * v * (1 - v);
               }
               ballMesh.position.set(bx, by, bz);
+
+              const leadIn = 0.3;
+              if (
+                eventTime >= deliveryEnd - leadIn &&
+                !(activeEvent === "wicket" && wicketKind === "bowled")
+              ) {
+                if (activeEvent === "wide" || activeBowling === "wide") {
+                  batPose = "forward_defense";
+                } else if (activeEvent === "wicket" && wicketKind === "lbw") {
+                  batPose = lbwShotOffered ? activeShotPose : "idle";
+                } else {
+                  batPose =
+                    activeEvent === "dot" && dotKind === "block"
+                      ? "forward_defense"
+                      : activeShotPose;
+                }
+                batProgress = ((eventTime - (deliveryEnd - leadIn)) / leadIn) * 0.5;
+              }
             }
-            // 1.45..2.9s: Shot / Dot / Wicket / Reaction
-            else if (eventTime < 2.9) {
-              const p = (eventTime - 1.45) / 1.45;
+            // deliveryEnd..shotEnd: Shot / Dot / Wicket / Reaction
+            else if (eventTime < shotEnd) {
+              const p = (eventTime - deliveryEnd) / shotDuration;
+              const shotProgress = 0.5 + Math.min((p / 0.35) * 0.5, 0.5);
               if (!hitTriggered) {
                 hitTriggered = true;
-                if (activeEvent === "wicket") {
+                if (activeEvent === "wide" || activeBowling === "wide") {
+                  ballStart.set(-8.2, batContactY, batZ);
+                  ballEnd.set(-13.2, 0.9, batZ * 0.9);
+                  crowdExcitement = 0.1;
+                } else if (activeEvent === "wicket") {
                   if (wicketKind === "bowled") {
                     wicketCelebrate = true;
                     crowdExcitement = 0.75;
                     shakeTimer = 0.25;
                     stadium.scatterLeftStumps();
+                  } else if (wicketKind === "lbw") {
+                    const bounceP = (9.8 - bounceX) / 18.0;
+                    const remainingT = Math.max(0.08, deliveryDuration * (1 - bounceP));
+                    const vx = (-8.2 - bounceX) / remainingT;
+                    const vy = (batContactY - 0.18) / remainingT;
+                    const vz = (batZ - bounceZ) / remainingT;
+                    const spinTurnAccelZ =
+                      activeBowling === "offspin"
+                        ? -4.5
+                        : activeBowling === "legspin"
+                          ? 4.5
+                          : activeBowling === "inswinger"
+                            ? -1.5
+                            : activeBowling === "outswinger"
+                              ? 1.5
+                              : 0;
+                    const onFieldDecision = Math.random() > 0.2 ? "OUT" : "NOT_OUT";
+                    lastLbwResult = evaluateLBW({
+                      isNoBall: false,
+                      hitBatBeforePad: false,
+                      isPlayingShot: lbwShotOffered,
+                      pitchZ: bounceZ,
+                      pitchX: bounceX,
+                      impactX: -8.2,
+                      impactY: batContactY,
+                      impactZ: batZ,
+                      vx,
+                      vy,
+                      vz,
+                      spinTurnAccelZ,
+                      onFieldDecision,
+                    });
+                    onLbwResultRef.current?.(lastLbwResult);
+                    ballStart.set(-8.2, batContactY, batZ);
+                    ballEnd.set(-7.3, 0.2, batZ - 0.55);
+                    wicketCelebrate = lastLbwResult.onFieldDecision === "OUT";
+                    crowdExcitement = wicketCelebrate ? 0.75 : 0.35;
+                    if (wicketCelebrate) shakeTimer = 0.22;
                   } else if (wicketKind === "keeper_catch") {
                     crowdExcitement = 0.2;
                     onBallHitRef.current?.();
                     ballStart.set(-8.2, batContactY, batZ);
-                    ballEnd.set(-13.2, 0.9, 2.0);
+                    const isStanding = Math.random() < 0.45;
+                    const edgeSign = batZ >= 0 ? 1 : -1;
+                    keeperEdgeZ = isStanding
+                      ? edgeSign * (0.45 + Math.random() * 0.28) // |edgeZ| <= 0.75
+                      : (Math.random() > 0.35 ? 1 : -1) * (1.35 + Math.random() * 0.35); // |edgeZ| > 0.75
+                    const catchY = Math.abs(keeperEdgeZ) <= 0.75 ? 1.05 : 0.85;
+                    ballEnd.set(-13.0, catchY, keeperEdgeZ);
                   } else if (wicketKind === "run_out") {
                     crowdExcitement = 0.2;
                     onBallHitRef.current?.();
                     ballStart.set(-8.2, batContactY, batZ);
+                    chaserIdx = activeFielderIdx;
+                    chaserPos.copy(fielders[activeFielderIdx].root.position);
                     fielderMid.copy(fielders[activeFielderIdx].root.position).setY(1.2);
                     ballEnd.set(-10.5, 0.85, 0);
                   } else {
                     crowdExcitement = 0.2;
                     onBallHitRef.current?.();
                     ballStart.set(-8.2, batContactY, batZ);
-                    ballEnd.copy(fielders[activeFielderIdx].root.position).setY(1.2);
+                    chaserIdx = activeFielderIdx;
+                    const fPos = fielders[activeFielderIdx].root.position;
+                    const dirToPitch = new THREE.Vector3(-8.2 - fPos.x, 0, batZ - fPos.z).normalize();
+                    const sideOffset = new THREE.Vector3(-dirToPitch.z, 0, dirToPitch.x).multiplyScalar(
+                      (Math.random() - 0.5) * 3.0
+                    );
+                    const catchSpot = fPos.clone().addScaledVector(dirToPitch, 2.5).add(sideOffset);
+                    catchSpot.y = 1.2;
+                    ballEnd.copy(catchSpot);
+                    chaserPos.copy(catchSpot).setY(0.08);
                   }
                 } else if (activeEvent === "dot") {
                   ballStart.set(-8.2, batContactY, batZ);
                   if (dotKind === "block") {
                     onBallHitRef.current?.();
-                    ballEnd.set(-6.6, 0.22, 0.5);
+                    const blockDist = 0.5 + Math.random() * 1.5; // 0.5..2.0m soft block onto pitch
+                    ballEnd.set(-8.2 + blockDist, 0.2, batZ + (Math.random() - 0.5) * 0.6);
                   } else {
-                    ballEnd.set(-13.2, 0.9, 0.1);
+                    ballEnd.set(-13.2, THREE.MathUtils.clamp(batContactY + 0.1, 0.7, 1.6), batZ);
                   }
                   crowdExcitement = 0.05;
                 } else {
@@ -550,33 +1040,130 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
                     shakeTimer = 0.45;
                   } else if (activeEvent === "4") {
                     ballEnd.set(Math.cos(shotRad) * 45.8, 0.22, Math.sin(shotRad) * 45.8);
+                    chaserIdx = findNearestFielder(ballEnd);
+                    chaserPos.set(Math.cos(shotRad) * 42.5, 0.08, Math.sin(shotRad) * 42.5);
+                    returnThrow = false;
                     crowdExcitement = 0.85;
                     shakeTimer = 0.28;
+                  } else if (activeEvent === "1" || activeEvent === "2") {
+                    const r = activeEvent === "2" ? 26 + Math.random() * 11 : 16 + Math.random() * 12;
+                    ballEnd.set(Math.cos(shotRad) * r, 0.25, Math.sin(shotRad) * r);
+                    chaserIdx = findNearestFielder(ballEnd);
+                    chaserPos.copy(ballEnd);
+                    returnThrow = false;
+                    crowdExcitement = activeEvent === "2" ? 0.4 : 0.25;
+                  } else if (activeEvent === "misfield") {
+                    const interceptR = 16 + Math.random() * 10;
+                    chaserPos.set(Math.cos(shotRad) * interceptR, 0.25, Math.sin(shotRad) * interceptR);
+                    chaserIdx = findNearestFielder(chaserPos);
+                    const trickleR = 38 + Math.random() * 5;
+                    misfieldEnd.set(Math.cos(shotRad) * trickleR, 0.22, Math.sin(shotRad) * trickleR);
+                    ballEnd.copy(chaserPos);
+                    returnThrow = false;
+                    crowdExcitement = 0.35;
+                  } else if (activeShotPose === "forward_defense") {
+                    const blockDist = 0.5 + Math.random() * 1.5;
+                    ballEnd.set(-8.2 + blockDist, 0.2, batZ + (Math.random() - 0.5) * 0.6);
+                    crowdExcitement = 0.1;
                   } else {
                     const r = 14 + Math.random() * 8;
                     ballEnd.set(Math.cos(shotRad) * r, 0.25, Math.sin(shotRad) * r);
+                    chaserIdx = findNearestFielder(ballEnd);
+                    chaserPos.copy(ballEnd);
+                    returnThrow = false;
                     crowdExcitement = 0.25;
                   }
                 }
               }
 
-              if (activeEvent === "wicket") {
+              if (activeEvent === "wide" || activeBowling === "wide") {
+                const wp = Math.min(p / 0.45, 1);
+                ballMesh.visible = p < 0.48;
+                ballMesh.position.lerpVectors(ballStart, ballEnd, wp);
+                keeper.root.position.z = THREE.MathUtils.lerp(0, batZ * 0.9, wp);
+                keeperPose = p < 0.45 ? "dive" : "idle";
+                if (p < 0.25) {
+                  batPose = "forward_defense";
+                  batProgress = shotProgress;
+                } else {
+                  batPose = "idle";
+                }
+                if (p >= 0.45) {
+                  umpPose = "wide_signal";
+                  if (!decisionEmitted) {
+                    decisionEmitted = true;
+                    onUmpireDecisionRef.current?.("WIDE");
+                  }
+                } else {
+                  umpPose = "idle";
+                }
+              } else if (activeEvent === "wicket") {
                 if (wicketKind === "bowled") {
                   batPose = wicketBatMood;
                   bowlPose = "celebrate";
                   fielderPose = "celebrate";
                   umpPose = "out_signal";
                   ballMesh.visible = false;
+                  if (!decisionEmitted) {
+                    decisionEmitted = true;
+                    onUmpireDecisionRef.current?.("OUT");
+                  }
+                } else if (wicketKind === "lbw") {
+                  const dp = Math.min(p / 0.35, 1);
+                  ballMesh.visible = p < 0.5;
+                  ballMesh.position.lerpVectors(ballStart, ballEnd, dp);
+                  const isOut = lastLbwResult?.onFieldDecision !== "NOT_OUT";
+                  if (p < 0.25) {
+                    if (lbwShotOffered) {
+                      batPose = activeShotPose;
+                      batProgress = shotProgress;
+                    } else {
+                      batPose = "idle";
+                    }
+                  } else {
+                    batPose = isOut ? wicketBatMood : "idle";
+                  }
+                  bowlPose = "celebrate";
+                  keeperPose = "celebrate";
+                  if (p >= 0.45) {
+                    fielderPose = isOut ? "celebrate" : "idle";
+                    umpPose = isOut ? "out_signal" : "not_out_signal";
+                    if (!decisionEmitted) {
+                      decisionEmitted = true;
+                      onUmpireDecisionRef.current?.(isOut ? "OUT" : "NOT OUT");
+                    }
+                  } else {
+                    fielderPose = "idle";
+                    umpPose = "idle";
+                  }
                 } else if (wicketKind === "keeper_catch") {
                   const catchP = 0.5;
                   const cp = Math.min(p / catchP, 1);
+                  const reactP = THREE.MathUtils.clamp((p - 0.08) / (catchP - 0.08), 0, 1);
+                  const isDivingCatch = Math.abs(keeperEdgeZ) > 0.75;
+                  const targetKeeperZ = isDivingCatch ? keeperEdgeZ * 0.72 : keeperEdgeZ;
+
                   ballMesh.visible = p < catchP + 0.03;
                   ballMesh.position.lerpVectors(ballStart, ballEnd, cp);
-                  ballMesh.position.y += Math.sin(cp * Math.PI) * 0.6;
-                  keeper.root.position.z = THREE.MathUtils.lerp(0, 2.0, cp);
+                  ballMesh.position.y += Math.sin(cp * Math.PI) * (isDivingCatch ? 0.45 : 0.3);
+                  keeper.root.position.z = THREE.MathUtils.lerp(0, targetKeeperZ, reactP);
+
                   if (p < catchP) {
-                    batPose = p < 0.28 ? shotChoice : "idle";
-                    keeperPose = "dive";
+                    if (p < 0.35) {
+                      batPose = activeShotPose;
+                      batProgress = shotProgress;
+                    } else {
+                      batPose = "idle";
+                    }
+                    if (p < 0.08) {
+                      keeperPose = "idle";
+                    } else {
+                      keeperPose = isDivingCatch
+                        ? keeperEdgeZ > 0
+                          ? "dive_right"
+                          : "dive_left"
+                        : "keeper_catch_stand";
+                    }
                     bowlPose = "idle";
                     fielderPose = "idle";
                     umpPose = "idle";
@@ -591,13 +1178,17 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
                     bowlPose = "celebrate";
                     fielderPose = "celebrate";
                     umpPose = "out_signal";
+                    if (!decisionEmitted) {
+                      decisionEmitted = true;
+                      onUmpireDecisionRef.current?.("OUT");
+                    }
                   }
                 } else if (wicketKind === "run_out") {
                   const throwStartP = 0.28;
                   const impactP = 0.62;
                   const rp = Math.min(p / impactP, 1);
                   batsman.root.position.x = THREE.MathUtils.lerp(-8.6, 1.5, rp);
-                  nonStriker.root.position.x = THREE.MathUtils.lerp(7.6, -1.5, rp);
+                  nonStriker.root.position.x = THREE.MathUtils.lerp(7.4, -1.5, rp);
                   batPose = p < impactP ? "run" : wicketBatMood;
                   nonStrikerPose = p < impactP ? "run" : "sad";
                   ballMesh.visible = p < impactP + 0.03;
@@ -631,6 +1222,10 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
                     bowlPose = "celebrate";
                     fielderPose = "celebrate";
                     umpPose = "out_signal";
+                    if (!decisionEmitted) {
+                      decisionEmitted = true;
+                      onUmpireDecisionRef.current?.("OUT");
+                    }
                   }
                 } else {
                   const catchP = 0.72;
@@ -641,7 +1236,12 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
                   ballMesh.position.lerpVectors(ballStart, ballEnd, cp);
                   ballMesh.position.y += Math.sin(cp * Math.PI) * arcPeak;
                   if (p < catchP) {
-                    batPose = p < 0.28 ? shotChoice : "idle";
+                    if (p < 0.35) {
+                      batPose = activeShotPose;
+                      batProgress = shotProgress;
+                    } else {
+                      batPose = "idle";
+                    }
                     fielderPose = "idle";
                     bowlPose = "idle";
                     umpPose = "idle";
@@ -655,28 +1255,146 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
                     fielderPose = "celebrate";
                     bowlPose = "celebrate";
                     umpPose = "out_signal";
+                    if (!decisionEmitted) {
+                      decisionEmitted = true;
+                      onUmpireDecisionRef.current?.("OUT");
+                    }
                   }
                 }
               } else if (activeEvent === "dot") {
-                batPose = dotKind === "block" ? "block" : p < 0.4 ? "drive" : "idle";
+                if (dotKind === "block") {
+                  if (p < 0.35) {
+                    batPose = "forward_defense";
+                    batProgress = shotProgress;
+                  } else {
+                    batPose = "idle";
+                  }
+                } else if (p < 0.35) {
+                  batPose = activeShotPose;
+                  batProgress = shotProgress;
+                } else {
+                  batPose = "idle";
+                }
                 const dp = Math.min(p * 1.6, 1);
-                ballMesh.visible = dotKind === "block" || p < 0.55;
+                ballMesh.visible = dotKind === "block" || p < 0.64;
                 ballMesh.position.lerpVectors(ballStart, ballEnd, dp);
-                if (dotKind === "play_and_miss" && p > 0.45) {
-                  bowlPose = "angry";
+                if (dotKind === "play_and_miss") {
+                  keeper.root.position.z = THREE.MathUtils.lerp(0, batZ, dp);
+                  keeperPose = dp > 0.25 && dp < 1 ? "keeper_catch_stand" : "idle";
+                  if (p > 0.45) {
+                    bowlPose = "angry";
+                  }
+                }
+              } else if (activeEvent === "1" || activeEvent === "2" || activeEvent === "misfield") {
+                if (p < 0.18) {
+                  batPose = activeShotPose;
+                  batProgress = 0.5 + Math.min((p / 0.18) * 0.5, 0.5);
+                } else {
+                  batPose = "run";
+                }
+                nonStrikerPose = p < 0.95 ? "run" : "idle";
+
+                if (activeEvent === "1") {
+                  const rp = THREE.MathUtils.clamp((p - 0.18) / 0.74, 0, 1);
+                  const nsp = THREE.MathUtils.clamp(p / 0.92, 0, 1);
+                  batsman.root.rotation.y = Math.PI * 0.5;
+                  batsman.root.position.x = THREE.MathUtils.lerp(-8.6, 8.8, rp);
+                  nonStriker.root.rotation.y = -Math.PI * 0.5;
+                  nonStriker.root.position.x = THREE.MathUtils.lerp(7.4, -8.6, nsp);
+                  if (p >= 0.92) {
+                    batPose = "idle";
+                    nonStrikerPose = "idle";
+                  }
+                } else {
+                  // "2" or "misfield": sprint across (0..0.48) and turn & sprint back (0.48..0.95)
+                  if (p < 0.48) {
+                    const rp1 = THREE.MathUtils.clamp((p - 0.18) / 0.30, 0, 1);
+                    const nsp1 = THREE.MathUtils.clamp(p / 0.48, 0, 1);
+                    batsman.root.rotation.y = Math.PI * 0.5;
+                    batsman.root.position.x = THREE.MathUtils.lerp(-8.6, 8.8, rp1);
+                    nonStriker.root.rotation.y = -Math.PI * 0.5;
+                    nonStriker.root.position.x = THREE.MathUtils.lerp(7.4, -8.6, nsp1);
+                  } else if (p < 0.95) {
+                    const rp2 = THREE.MathUtils.clamp((p - 0.48) / 0.47, 0, 1);
+                    batsman.root.rotation.y = -Math.PI * 0.5;
+                    batsman.root.position.x = THREE.MathUtils.lerp(8.8, -8.6, rp2);
+                    nonStriker.root.rotation.y = Math.PI * 0.5;
+                    nonStriker.root.position.x = THREE.MathUtils.lerp(-8.6, 8.8, rp2);
+                  } else {
+                    batsman.root.rotation.y = Math.PI * 0.5;
+                    batsman.root.position.x = -8.6;
+                    nonStriker.root.rotation.y = -Math.PI * 0.5;
+                    nonStriker.root.position.x = 8.8;
+                    batPose = "idle";
+                    nonStrikerPose = "idle";
+                  }
+                }
+
+                if (activeEvent === "misfield") {
+                  if (p < 0.42) {
+                    const t = p / 0.42;
+                    const easeOut = 1 - (1 - t) * (1 - t);
+                    ballMesh.position.lerpVectors(ballStart, chaserPos, easeOut);
+                    ballMesh.position.y += Math.sin(t * Math.PI) * 0.4;
+                  } else {
+                    const t2 = THREE.MathUtils.clamp((p - 0.42) / 0.53, 0, 1);
+                    const easeOut2 = 1 - (1 - t2) * (1 - t2);
+                    ballMesh.position.lerpVectors(chaserPos, misfieldEnd, easeOut2);
+                    ballMesh.position.y = 0.22;
+                  }
+                } else {
+                  if (p < 0.45) {
+                    const t = p / 0.45;
+                    const easeOut = 1 - (1 - t) * (1 - t);
+                    ballMesh.position.lerpVectors(ballStart, chaserPos, easeOut);
+                    ballMesh.position.y += Math.sin(t * Math.PI) * (activeEvent === "2" ? 0.65 : 0.35);
+                  } else {
+                    returnThrow = true;
+                    const throwP = THREE.MathUtils.clamp((p - 0.48) / 0.44, 0, 1);
+                    const throwStart = chaserPos.clone().setY(1.2);
+                    const throwDist = throwStart.distanceTo(returnThrowTarget);
+                    const throwArc = THREE.MathUtils.clamp(throwDist * 0.06, 0.6, 2.8);
+                    ballMesh.visible = p < 0.94;
+                    ballMesh.position.lerpVectors(throwStart, returnThrowTarget, throwP);
+                    ballMesh.position.y += Math.sin(throwP * Math.PI) * throwArc;
+                    keeper.root.position.lerp(new THREE.Vector3(-12.5, 0.14, 0), Math.min(1, dt * 8));
+                    keeper.root.lookAt(chaserPos.x, 0.14, chaserPos.z);
+                  }
                 }
               } else {
-                batPose = p < 0.35 ? shotChoice : activeEvent === "6" ? "celebrate" : "idle";
-                if (activeEvent === "4") {
+                if (p < 0.35) {
+                  batPose = activeShotPose;
+                  batProgress = shotProgress;
+                } else {
+                  batPose = activeEvent === "6" ? "celebrate" : "idle";
+                }
+                if (activeShotPose === "forward_defense") {
+                  const dp = Math.min(p * 1.6, 1);
+                  ballMesh.position.lerpVectors(ballStart, ballEnd, dp);
+                } else if (activeEvent === "4") {
                   const t = Math.min(p * 1.15, 1);
                   const easeOut = 1 - (1 - t) * (1 - t);
                   ballMesh.position.lerpVectors(ballStart, ballEnd, easeOut);
-                  if (t < 0.28) {
+                  const isAerial4 =
+                    activeShotPose === "upper_cut" ||
+                    activeShotPose === "scoop" ||
+                    activeShotPose === "reverse_sweep";
+                  if (isAerial4) {
+                    ballMesh.position.y += Math.sin(t * Math.PI) * 3.8;
+                  } else if (t < 0.28) {
                     ballMesh.position.y += Math.sin((t / 0.28) * Math.PI) * 0.55;
                   } else if (t < 0.5) {
                     ballMesh.position.y += Math.sin(((t - 0.28) / 0.22) * Math.PI) * 0.16;
                   }
-                  umpPose = "four_signal";
+                  if (t >= 0.85) {
+                    umpPose = "four_signal";
+                    if (!decisionEmitted) {
+                      decisionEmitted = true;
+                      onUmpireDecisionRef.current?.("FOUR");
+                    }
+                  } else {
+                    umpPose = "idle";
+                  }
                 } else if (activeEvent === "6") {
                   const t = Math.min(p * 1.15, 1);
                   ballMesh.position.lerpVectors(ballStart, ballEnd, t);
@@ -685,7 +1403,15 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
                   if (p > 0.45) {
                     bowlPose = "angry";
                   }
-                  umpPose = "six_signal";
+                  if (t >= 0.85) {
+                    umpPose = "six_signal";
+                    if (!decisionEmitted) {
+                      decisionEmitted = true;
+                      onUmpireDecisionRef.current?.("SIX");
+                    }
+                  } else {
+                    umpPose = "idle";
+                  }
                 } else {
                   const t = Math.min(p * 1.2, 1);
                   ballMesh.position.lerpVectors(ballStart, ballEnd, 1 - (1 - t) * (1 - t));
@@ -698,62 +1424,188 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
               onEventCompleteRef.current?.();
             }
           }
+        } else if (reviewActive) {
+          reviewTime += dt;
+          if (reviewTime < 1.0) {
+            if (reviewSide === "batting") {
+              batPose = "review_signal";
+            } else {
+              bowlPose = "review_signal";
+            }
+          } else if (reviewTime < 2.2) {
+            umpPose = "tv_replay_signal";
+          } else if (reviewTime < 3.4) {
+            const verdict = reviewEval
+              ? reviewEval.drsVerdict === "UMPIRES_CALL"
+                ? reviewEval.onFieldDecision
+                : reviewEval.drsVerdict
+              : reviewOnFieldOut
+                ? "OUT"
+                : "NOT_OUT";
+            umpPose = verdict === "OUT" ? "out_signal" : "not_out_signal";
+          } else {
+            reviewActive = false;
+            onEventCompleteRef.current?.();
+          }
+        } else if (powerplaySignalTimer > 0) {
+          umpPose = "powerplay_signal";
         }
 
-        // Smoothly move fielders toward Powerplay / Non-Powerplay targets
+        // Smoothly move fielders toward Powerplay / Non-Powerplay targets (or active chase)
         fielders.forEach((f, i) => {
           if (huddleOverride && (i === 2 || i === 4)) {
             return;
           }
-          const target = fielderTargets[i];
-          const dist = f.root.position.distanceTo(target);
-          if (dist > 0.15) {
-            f.root.position.lerp(target, Math.min(1, dt * 3.5));
-            f.root.lookAt(target);
-            animateRig(f, "run", elapsed + i * 0.4);
-          } else {
-            let pose: RigPose = fielderPose;
-            if (
-              activeEvent === "wicket" &&
-              i === activeFielderIdx &&
-              eventTime >= 1.45 &&
-              eventTime < 2.9
-            ) {
-              const wp = (eventTime - 1.45) / 1.45;
-              if (wicketKind === "fielder_catch" && wp < 0.72) {
-                f.root.lookAt(ballMesh.position.x, 0.08, ballMesh.position.z);
-                pose = wp > 0.56 ? "dive" : "idle";
-              } else if (wicketKind === "run_out" && wp < 0.62) {
+          if (
+            activeEvent &&
+            eventTime >= deliveryEnd &&
+            eventTime < shotEnd &&
+            i === chaserIdx
+          ) {
+            const wp = (eventTime - deliveryEnd) / shotDuration;
+            if (activeEvent === "1" || activeEvent === "2") {
+              if (!returnThrow && wp < 0.45) {
+                f.root.position.lerp(chaserPos, Math.min(1, dt * 6.5));
+                f.root.lookAt(chaserPos.x, 0.08, chaserPos.z);
+                animateRig(f, "run", elapsed + i * 0.4);
+              } else {
+                f.root.lookAt(returnThrowTarget.x, 0.08, returnThrowTarget.z);
+                const pose: RigPose = wp < 0.68 ? "bowl" : "idle";
+                const throwAnimP = wp < 0.68 ? (wp - 0.45) / 0.23 : 0;
+                animateRig(f, pose, elapsed + i * 0.4, throwAnimP);
+              }
+              return;
+            }
+            if (activeEvent === "misfield") {
+              if (wp < 0.42) {
+                f.root.position.lerp(chaserPos, Math.min(1, dt * 6.5));
+                f.root.lookAt(chaserPos.x, 0.08, chaserPos.z);
+                animateRig(f, "run", elapsed + i * 0.4);
+              } else if (wp < 0.64) {
+                f.root.lookAt(misfieldEnd.x, 0.08, misfieldEnd.z);
+                animateRig(f, "dive", elapsed + i * 0.4);
+              } else {
+                f.root.lookAt(misfieldEnd.x, 0.08, misfieldEnd.z);
+                animateRig(f, "angry", elapsed + i * 0.4);
+              }
+              return;
+            }
+            if (activeEvent === "4") {
+              if (wp < 0.65) {
+                f.root.position.lerp(chaserPos, Math.min(1, dt * 5.8));
+                f.root.lookAt(chaserPos.x, 0.08, chaserPos.z);
+                animateRig(f, "run", elapsed + i * 0.4);
+              } else if (wp < 0.92) {
+                f.root.lookAt(ballEnd.x, 0.08, ballEnd.z);
+                animateRig(f, "dive", elapsed + i * 0.4);
+              } else {
+                f.root.lookAt(-8.6, 0.08, 0.2);
+                animateRig(f, "angry", elapsed + i * 0.4);
+              }
+              return;
+            }
+            if (activeEvent === "wicket") {
+              if (wicketKind === "fielder_catch") {
+                if (wp < 0.55) {
+                  f.root.position.lerp(chaserPos, Math.min(1, dt * 5.5));
+                  f.root.lookAt(chaserPos.x, 0.08, chaserPos.z);
+                  animateRig(f, "run", elapsed + i * 0.4);
+                } else if (wp < 0.72) {
+                  f.root.lookAt(ballMesh.position.x, 0.08, ballMesh.position.z);
+                  animateRig(f, "dive", elapsed + i * 0.4);
+                } else {
+                  f.root.lookAt(-8.6, 0.08, 0.2);
+                  animateRig(f, "celebrate", elapsed + i * 0.4);
+                }
+                return;
+              }
+              if (wicketKind === "run_out" && wp < 0.62) {
                 f.root.lookAt(
                   wp < 0.28 ? ballMesh.position.x : -10.5,
                   0.08,
                   wp < 0.28 ? ballMesh.position.z : 0
                 );
-                pose = wp >= 0.28 && wp < 0.42 ? "bowl" : "idle";
-              } else {
-                f.root.lookAt(-8.6, 0.08, 0.2);
+                animateRig(f, wp >= 0.28 && wp < 0.42 ? "bowl" : "idle", elapsed + i * 0.4);
+                return;
               }
-            } else {
-              f.root.lookAt(-8.6, 0.08, 0.2);
             }
-            animateRig(f, pose, elapsed + i * 0.4);
+          }
+
+          const target = fielderTargets[i];
+          const dist = f.root.position.distanceTo(target);
+          if (dist > 0.25) {
+            f.root.position.lerp(target, Math.min(1, dt * 3.5));
+            f.root.lookAt(target);
+            animateRig(f, "run", elapsed + i * 0.4);
+          } else {
+            if (dist > 0.01) {
+              f.root.position.lerp(target, Math.min(1, dt * 6));
+            }
+            f.root.lookAt(-8.6, 0.08, 0.2);
+            animateRig(f, fielderPose, elapsed + i * 0.4);
           }
         });
 
         // Animate rigs & crowd
-        animateRig(batsman, batPose, elapsed);
+        animateRig(batsman, batPose, elapsed, batProgress);
         animateRig(nonStriker, nonStrikerPose, elapsed);
-        animateRig(bowler, bowlPose, elapsed);
+        animateRig(bowler, bowlPose, elapsed, bowlProgress);
         animateRig(keeper, keeperPose, elapsed);
         animateRig(umpireMain, umpPose, elapsed);
         animateRig(umpireLeg, "idle", elapsed);
 
         stadium.updateCrowd(elapsed, crowdExcitement, wicketCelebrate);
+        stadium.updateDugoutBeacon(elapsed, dugoutHovered);
         stadium.stepStumpPhysics(dt);
 
-        // Camera control: OrbitControls always active unless resetting to Pitch View
-        controls.enabled = !resettingCamera;
-        if (resettingCamera) {
+        // Project SRH dugout anchor (0, -0.4, 0) in dugout-local space to CSS pixels when hovered
+        if (dugoutHovered && !vaultOpenRef.current && container.clientWidth > 0 && container.clientHeight > 0) {
+          dugoutAnchorVec.set(0, -0.4, 0);
+          stadium.battingDugout.localToWorld(dugoutAnchorVec);
+          dugoutAnchorVec.project(camera);
+          if (dugoutAnchorVec.z <= 1) {
+            emitDugoutScreenPos({
+              x: (dugoutAnchorVec.x * 0.5 + 0.5) * container.clientWidth,
+              y: (-dugoutAnchorVec.y * 0.5 + 0.5) * container.clientHeight,
+            });
+          } else {
+            emitDugoutScreenPos(null);
+          }
+        } else {
+          emitDugoutScreenPos(null);
+        }
+
+        // Sync declarative vaultOpen prop with smooth ~0.9s bird's-eye camera transition
+        const nextVaultOpen = Boolean(vaultOpenRef.current);
+        if (nextVaultOpen !== prevVaultOpen) {
+          if (nextVaultOpen) {
+            startBirdsEye();
+          } else {
+            stopBirdsEye();
+          }
+        }
+
+        // Camera control: bird's-eye transition or reset or OrbitControls
+        controls.enabled = !resettingCamera && !(birdsEyeTransition?.active ?? false);
+        if (birdsEyeTransition?.active) {
+          birdsEyeTransition.elapsed += dt;
+          const t = Math.min(birdsEyeTransition.elapsed / birdsEyeTransition.duration, 1);
+          const ease = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+          camera.position.lerpVectors(birdsEyeTransition.fromPos, birdsEyeTransition.toPos, ease);
+          controls.target.lerpVectors(
+            birdsEyeTransition.fromTarget,
+            birdsEyeTransition.toTarget,
+            ease
+          );
+          camera.lookAt(controls.target);
+          if (t >= 1) {
+            camera.position.copy(birdsEyeTransition.toPos);
+            controls.target.copy(birdsEyeTransition.toTarget);
+            birdsEyeTransition.active = false;
+            controls.enabled = true;
+            controls.update();
+          }
+        } else if (resettingCamera) {
           const isPortrait = container.clientWidth < container.clientHeight;
           const targetCamPos = isPortrait
             ? new THREE.Vector3(6, 21, 45)
@@ -813,6 +1665,11 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
         }
         controls.removeEventListener("start", handleOrbitStart);
         controls.removeEventListener("end", handleOrbitEnd);
+        renderer.domElement.removeEventListener("pointerdown", handlePointerDown);
+        renderer.domElement.removeEventListener("pointermove", handlePointerMove);
+        renderer.domElement.removeEventListener("pointerup", handlePointerUp);
+        renderer.domElement.removeEventListener("pointerleave", handlePointerLeave);
+        container.style.cursor = "";
         controls.dispose();
         textures.dispose();
         renderer.dispose();

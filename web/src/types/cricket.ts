@@ -1,5 +1,7 @@
 export type CricketFormat = "ipl" | "t20" | "odi";
 
+export type ModelType = "lstm" | "rf" | "lr";
+
 export interface MatchInput {
   runs: number;
   wickets: number;
@@ -7,6 +9,113 @@ export interface MatchInput {
   striker: number;
   non_striker: number;
 }
+
+export interface LstmExtras {
+  venue: string;
+  runs_last_5: number;
+  wickets_last_5: number;
+}
+
+export interface AlgorithmBenchmark {
+  id: ModelType;
+  name: string;
+  hyperparams: string;
+  is_active: boolean;
+  r2: number;
+  mae: number;
+  rmse: number;
+  acc10: number;
+  acc20: number;
+}
+
+export interface T20ComparisonResponse {
+  dataset: string;
+  split: string;
+  train_samples: number;
+  test_samples: number;
+  best_algorithm: string;
+  algorithms: AlgorithmBenchmark[];
+}
+
+export const MODEL_OPTIONS: Array<{
+  id: ModelType;
+  label: string;
+  shortLabel: string;
+  description: string;
+}> = [
+  {
+    id: "lstm",
+    label: "LSTM",
+    shortLabel: "LSTM",
+    description: "Sequence LSTM · 20-ball + Stadium RR + Last 5 ov",
+  },
+  {
+    id: "rf",
+    label: "Random Forest",
+    shortLabel: "RF",
+    description: "80 trees · 5 base match-state features",
+  },
+  {
+    id: "lr",
+    label: "Linear Regression",
+    shortLabel: "LR",
+    description: "OLS linear baseline · 5 base features",
+  },
+];
+
+export const DEFAULT_VENUES: string[] = [
+  "Wankhede Stadium",
+  "M Chinnaswamy Stadium",
+  "Eden Gardens",
+  "MA Chidambaram Stadium, Chepauk",
+  "Feroz Shah Kotla",
+  "Rajiv Gandhi International Stadium, Uppal",
+  "Sawai Mansingh Stadium",
+  "Punjab Cricket Association Stadium, Mohali",
+];
+
+export const SAVED_T20_COMPARISON: T20ComparisonResponse = {
+  dataset: "IPL + T20I (781 matches, 95,981 ball-by-ball rows)",
+  split: "Unseen match-level split (624 train / 157 test matches, overs >= 5.0)",
+  train_samples: 57065,
+  test_samples: 14445,
+  best_algorithm: "Sequence LSTM",
+  algorithms: [
+    {
+      id: "lstm",
+      name: "Sequence LSTM",
+      hyperparams: "20-ball sequence + Stadium RR",
+      is_active: true,
+      r2: 66.78,
+      mae: 11.76,
+      rmse: 15.48,
+      acc10: 53.13,
+      acc20: 82.31,
+    },
+    {
+      id: "rf",
+      name: "Random Forest",
+      hyperparams: "80 trees, max_depth=16 (5 base features)",
+      is_active: false,
+      r2: 66.12,
+      mae: 11.64,
+      rmse: 15.63,
+      acc10: 53.9,
+      acc20: 82.08,
+    },
+    {
+      id: "lr",
+      name: "Linear Regression",
+      hyperparams: "OLS + StandardScaler (5 base features)",
+      is_active: false,
+      r2: 65.7,
+      mae: 12.07,
+      rmse: 15.73,
+      acc10: 51.77,
+      acc20: 81.5,
+    },
+  ],
+};
 
 export interface PredictResponse {
   predicted: number;
@@ -219,6 +328,25 @@ export const FALLBACK_METRICS: AllMetricsResponse = {
 
 export type ValidationErrors = Partial<Record<keyof MatchInput, string>>;
 
+export type LstmValidationErrors = Partial<Record<"runs_last_5" | "wickets_last_5", string>>;
+
+export function validateLstmExtras(input: MatchInput, extras: LstmExtras): LstmValidationErrors {
+  const errors: LstmValidationErrors = {};
+  if (!Number.isInteger(extras.runs_last_5) || extras.runs_last_5 < 0) {
+    errors.runs_last_5 = "Last 5 ov runs must be a non-negative integer.";
+  } else if (Number.isInteger(input.runs) && extras.runs_last_5 > input.runs) {
+    errors.runs_last_5 = `Last 5 ov runs (${extras.runs_last_5}) cannot exceed total runs (${input.runs}).`;
+  }
+
+  if (!Number.isInteger(extras.wickets_last_5) || extras.wickets_last_5 < 0 || extras.wickets_last_5 > 10) {
+    errors.wickets_last_5 = "Last 5 ov wickets must be an integer from 0 to 10.";
+  } else if (Number.isInteger(input.wickets) && extras.wickets_last_5 > input.wickets) {
+    errors.wickets_last_5 = `Last 5 ov wickets (${extras.wickets_last_5}) cannot exceed total wickets (${input.wickets}).`;
+  }
+
+  return errors;
+}
+
 export function validateMatchInput(format: CricketFormat, input: MatchInput): ValidationErrors {
   const errors: ValidationErrors = {};
   const maxOvers = FORMAT_CONFIG[format].maxOvers;
@@ -284,3 +412,203 @@ export function getRandomRealisticInput(format: CricketFormat): MatchInput {
 
   return { runs, wickets, overs, striker, non_striker };
 }
+
+export interface GuessQuestion {
+  snapshot_id: number;
+  venue: string;
+  overs: number;
+  runs: number;
+  wickets: number;
+  striker: number;
+  non_striker: number;
+  runs_last_5: number;
+  wickets_last_5: number;
+}
+
+export interface GuessRoundResponse {
+  total_questions: number;
+  marks_per_question: number;
+  max_score: number;
+  questions: GuessQuestion[];
+}
+
+export interface GuessQuestionResult {
+  snapshot_id: number;
+  venue: string;
+  overs: number;
+  runs: number;
+  wickets: number;
+  bat_team: string;
+  bowl_team: string;
+  date: string;
+  actual_total: number;
+  user_guess: number;
+  lstm_predicted: number;
+  user_marks: number;
+  lstm_marks: number;
+  user_diff: number;
+  lstm_diff: number;
+  beat_lstm: boolean;
+}
+
+export interface LeaderboardEntry {
+  rank: number;
+  player_name: string;
+  best_score: number;
+  updated_at: string;
+}
+
+export interface GuessEvaluateResponse {
+  user_total_score: number;
+  lstm_total_score: number;
+  max_score: number;
+  results: GuessQuestionResult[];
+  player_name: string;
+  score: number;
+  best_score: number;
+  is_new_best: boolean;
+  rank: number;
+  leaderboard: LeaderboardEntry[];
+}
+
+export interface SrhTopBatter {
+  name: string;
+  runs: number;
+  sixes: number;
+}
+
+export interface SrhTopBowler {
+  name: string;
+  wickets: number;
+}
+
+export interface SrhSeasonKpi2026 {
+  season: string;
+  matches: number;
+  wins: number;
+  total_runs: number;
+  bat_runs: number;
+  sixes: number;
+  fours: number;
+  wickets: number;
+  highest_total: string;
+  top_batter: SrhTopBatter;
+  top_bowler: SrhTopBowler;
+}
+
+export interface SrhSeasonBreakdown {
+  season: number;
+  matches: number;
+  wins: number;
+  total_runs: number;
+  bat_runs: number;
+  sixes: number;
+  fours: number;
+  wickets: number;
+  highest_total: string;
+  top_batter: SrhTopBatter;
+  top_bowler: SrhTopBowler;
+}
+
+export interface SrhHistoricalKpi {
+  window: string;
+  notebook_span: string;
+  matches: number;
+  wins: number;
+  total_runs: number;
+  bat_runs: number;
+  sixes: number;
+  fours: number;
+  wickets: number;
+  highest_total: string;
+  top_batter: SrhTopBatter;
+  top_bowler: SrhTopBowler;
+  season_breakdown: SrhSeasonBreakdown[];
+}
+
+export interface SrhChartSeriesItem {
+  label: string;
+  value: number;
+  value2?: number;
+  extra?: string;
+}
+
+export interface SrhChartPointItem {
+  label: string;
+  x: number;
+  y: number;
+  size?: number;
+  extra?: string;
+}
+
+export interface SrhChartCellItem {
+  row: string;
+  col: string;
+  value: number;
+  extra?: string;
+}
+
+export interface SrhInteractiveChart {
+  type: "bar" | "grouped_bar" | "hbar" | "scatter" | "donut" | "line" | "heatmap";
+  xLabel?: string;
+  yLabel?: string;
+  legend1?: string;
+  legend2?: string;
+  series?: SrhChartSeriesItem[];
+  points?: SrhChartPointItem[];
+  rows?: string[];
+  cols?: string[];
+  cells?: SrhChartCellItem[];
+}
+
+export interface SrhStatChartItem {
+  id: string;
+  question_number: number;
+  title: string;
+  image?: string;
+  insight: string;
+  chart?: SrhInteractiveChart;
+}
+
+export interface SrhMoment2026 {
+  id: string;
+  match_id: number;
+  title: string;
+  date: string;
+  opponent: string;
+  venue: string;
+  score: string;
+  result: string;
+  highlight: string;
+  image: string | null;
+}
+
+export interface SrhMomentHistoric {
+  id: string;
+  year: number;
+  title: string;
+  opponent: string;
+  venue: string;
+  highlight: string;
+  tag: string;
+  image: string | null;
+}
+
+export interface SrhVaultData {
+  kpis_2026: SrhSeasonKpi2026;
+  kpis_historical: SrhHistoricalKpi;
+  stats_2026: SrhStatChartItem[];
+  stats_historical: SrhStatChartItem[];
+  moments_2026: SrhMoment2026[];
+  moments_historic: SrhMomentHistoric[];
+}
+
+export type SrhVoteCategory = "2026" | "historic";
+
+export interface SrhVotesResponse {
+  category: SrhVoteCategory;
+  total_votes: number;
+  user_vote: string | null;
+  counts: Record<string, number>;
+}
+

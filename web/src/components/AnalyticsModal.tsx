@@ -1,39 +1,20 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { API_BASE_URL } from "../api/client";
+import { fetchComparison } from "../api/client";
 import {
   AllMetricsResponse,
   CricketFormat,
   FORMAT_CONFIG,
   MatchInput,
+  ModelType,
   PredictResponse,
+  SAVED_T20_COMPARISON,
+  T20ComparisonResponse,
 } from "../types/cricket";
-
-export interface AlgorithmBenchmark {
-  id: string;
-  name: string;
-  hyperparams: string;
-  is_active: boolean;
-  r2: number;
-  mae: number;
-  rmse: number;
-  acc10: number;
-  acc20: number;
-}
-
-export interface FormatComparison {
-  format: CricketFormat;
-  name: string;
-  samples: number;
-  test_samples: number;
-  best_algorithm: string;
-  algorithms: AlgorithmBenchmark[];
-}
-
-export type ComparisonResponse = Record<CricketFormat, FormatComparison>;
 
 export interface AnalyticsModalProps {
   format: CricketFormat;
+  modelType?: ModelType;
   input: MatchInput;
   prediction: PredictResponse;
   metrics: AllMetricsResponse;
@@ -41,168 +22,6 @@ export interface AnalyticsModalProps {
   onClose: () => void;
   initialTab?: "comparison" | "analytics";
 }
-
-const SAVED_COMPARISON: ComparisonResponse = {
-  ipl: {
-    format: "ipl",
-    name: "IPL (Indian Premier League)",
-    samples: 76014,
-    test_samples: 19004,
-    best_algorithm: "random_forest",
-    algorithms: [
-      {
-        id: "random_forest",
-        name: "Random Forest",
-        hyperparams: "80 trees, max_depth=16",
-        is_active: true,
-        r2: 66.29,
-        mae: 11.42,
-        rmse: 16.84,
-        acc10: 60.38,
-        acc20: 82.5,
-      },
-      {
-        id: "gradient_boosting",
-        name: "Gradient Boosting",
-        hyperparams: "100 estimators, max_depth=5",
-        is_active: false,
-        r2: 55.51,
-        mae: 14.02,
-        rmse: 19.35,
-        acc10: 49.79,
-        acc20: 75.76,
-      },
-      {
-        id: "decision_tree",
-        name: "Decision Tree",
-        hyperparams: "max_depth=12, min_samples_split=4",
-        is_active: false,
-        r2: 55.35,
-        mae: 13.67,
-        rmse: 19.38,
-        acc10: 51.42,
-        acc20: 76.45,
-      },
-      {
-        id: "ridge_regression",
-        name: "Ridge Regression",
-        hyperparams: "alpha=1.0 (Linear L2)",
-        is_active: false,
-        r2: 51.74,
-        mae: 14.9,
-        rmse: 20.15,
-        acc10: 45.62,
-        acc20: 74.27,
-      },
-    ],
-  },
-  t20: {
-    format: "t20",
-    name: "T20 International (T20I)",
-    samples: 19967,
-    test_samples: 4992,
-    best_algorithm: "random_forest",
-    algorithms: [
-      {
-        id: "random_forest",
-        name: "Random Forest",
-        hyperparams: "80 trees, max_depth=16",
-        is_active: true,
-        r2: 76.69,
-        mae: 10.31,
-        rmse: 16.68,
-        acc10: 67.59,
-        acc20: 84.88,
-      },
-      {
-        id: "gradient_boosting",
-        name: "Gradient Boosting",
-        hyperparams: "100 estimators, max_depth=5",
-        is_active: false,
-        r2: 64.96,
-        mae: 14.4,
-        rmse: 20.46,
-        acc10: 50.94,
-        acc20: 75.6,
-      },
-      {
-        id: "decision_tree",
-        name: "Decision Tree",
-        hyperparams: "max_depth=12, min_samples_split=4",
-        is_active: false,
-        r2: 63.15,
-        mae: 13.08,
-        rmse: 20.98,
-        acc10: 58.97,
-        acc20: 77.04,
-      },
-      {
-        id: "ridge_regression",
-        name: "Ridge Regression",
-        hyperparams: "alpha=1.0 (Linear L2)",
-        is_active: false,
-        r2: 56.81,
-        mae: 16.38,
-        rmse: 22.71,
-        acc10: 45.19,
-        acc20: 71.13,
-      },
-    ],
-  },
-  odi: {
-    format: "odi",
-    name: "ODI (One Day International)",
-    samples: 22656,
-    test_samples: 5664,
-    best_algorithm: "random_forest",
-    algorithms: [
-      {
-        id: "random_forest",
-        name: "Random Forest",
-        hyperparams: "80 trees, max_depth=16",
-        is_active: true,
-        r2: 88.87,
-        mae: 9.81,
-        rmse: 20.25,
-        acc10: 73.99,
-        acc20: 85.79,
-      },
-      {
-        id: "decision_tree",
-        name: "Decision Tree",
-        hyperparams: "max_depth=12, min_samples_split=4",
-        is_active: false,
-        r2: 75.24,
-        mae: 16.67,
-        rmse: 30.2,
-        acc10: 56.81,
-        acc20: 72.25,
-      },
-      {
-        id: "gradient_boosting",
-        name: "Gradient Boosting",
-        hyperparams: "100 estimators, max_depth=5",
-        is_active: false,
-        r2: 73.42,
-        mae: 21.83,
-        rmse: 31.29,
-        acc10: 36.69,
-        acc20: 61.03,
-      },
-      {
-        id: "ridge_regression",
-        name: "Ridge Regression",
-        hyperparams: "alpha=1.0 (Linear L2)",
-        is_active: false,
-        r2: 57.2,
-        mae: 28.72,
-        rmse: 39.71,
-        acc10: 26.69,
-        acc20: 48.62,
-      },
-    ],
-  },
-};
 
 const FEATURE_LABELS: Record<keyof MatchInput, string> = {
   runs: "Runs",
@@ -218,32 +37,7 @@ function toEffectiveOvers(overs: number): number {
   return completed + balls / 6;
 }
 
-function getPhaseInfo(format: CricketFormat, effectiveOvers: number) {
-  if (format === "odi") {
-    if (effectiveOvers <= 10) {
-      return {
-        label: "POWERPLAY 1 (0–10 OV)",
-        color: "#b45309",
-        bg: "bg-amber-100 border-amber-500/70",
-        advice: "New-ball phase with 2 fielders outside the circle. Building a wicket-in-hand platform is key.",
-      };
-    }
-    if (effectiveOvers <= 40) {
-      return {
-        label: "MIDDLE OVERS (10–40 OV)",
-        color: "#1d4ed8",
-        bg: "bg-sky-100 border-sky-500/70",
-        advice: "Consolidation window with 4 fielders out. Strike rotation and partnership depth drive 270+ totals.",
-      };
-    }
-    return {
-      label: "DEATH OVERS (40–50 OV)",
-      color: "#be123c",
-      bg: "bg-rose-100 border-rose-500/70",
-      advice: "Final 10-over acceleration! Wickets in hand allow 8.5–11.0 RPO finishing bursts.",
-    };
-  }
-
+function getPhaseInfo(effectiveOvers: number) {
   if (effectiveOvers <= 6) {
     return {
       label: "POWERPLAY (0–6 OV)",
@@ -270,6 +64,7 @@ function getPhaseInfo(format: CricketFormat, effectiveOvers: number) {
 
 export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
   format,
+  modelType,
   input,
   prediction,
   metrics,
@@ -278,8 +73,7 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
   initialTab = "comparison",
 }) => {
   const [activeTab, setActiveTab] = useState<"comparison" | "analytics">(initialTab);
-  const [compFormat, setCompFormat] = useState<CricketFormat>(format);
-  const [comparison, setComparison] = useState<ComparisonResponse>(SAVED_COMPARISON);
+  const [comparison, setComparison] = useState<T20ComparisonResponse>(SAVED_T20_COMPARISON);
   const [compSource, setCompSource] = useState<"live" | "saved">("saved");
 
   useEffect(() => {
@@ -292,35 +86,28 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
 
   useEffect(() => {
     let cancelled = false;
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 8000);
-
-    fetch(`${API_BASE_URL}/comparison`, { signal: controller.signal })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: ComparisonResponse | null) => {
-        if (!cancelled && data && data.ipl && data.t20 && data.odi) {
+    fetchComparison(8000)
+      .then((data) => {
+        if (!cancelled && data && data.algorithms.length > 0) {
           setComparison(data);
           setCompSource("live");
         }
       })
       .catch(() => {
         // Keep saved benchmark silently if API is offline
-      })
-      .finally(() => window.clearTimeout(timer));
+      });
 
     return () => {
       cancelled = true;
-      controller.abort();
     };
   }, []);
 
-  const activeComp = comparison[compFormat];
-  const maxMae = Math.max(...activeComp.algorithms.map((a) => a.mae), 1);
-  const maxRmse = Math.max(...activeComp.algorithms.map((a) => a.rmse), 1);
+  const maxMae = Math.max(...comparison.algorithms.map((a) => a.mae), 1);
+  const maxRmse = Math.max(...comparison.algorithms.map((a) => a.rmse), 1);
 
   const fmtConfig = FORMAT_CONFIG[format];
   const effectiveOvers = toEffectiveOvers(input.overs);
-  const phaseInfo = getPhaseInfo(format, effectiveOvers);
+  const phaseInfo = getPhaseInfo(effectiveOvers);
   const parDiff = prediction.predicted - fmtConfig.parScore;
   const activeMetrics = metrics[format];
 
@@ -471,43 +258,29 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
 
           {activeTab === "comparison" ? (
             <div className="mt-3.5 space-y-3.5">
-              {/* Format Switcher + Dataset Meta */}
+              {/* Dataset Meta (IPL T20 only, no T20I/ODI tabs) */}
               <div className="flex flex-wrap items-center justify-between gap-2 border-2 border-[#cbbd99] bg-[#fbf7ec] p-3">
                 <div>
-                  <h3 className="font-pixel text-[8px] text-[#265917]">BENCHMARK FORMAT</h3>
+                  <h3 className="font-pixel text-[8px] text-[#265917]">IPL T20 BENCHMARK</h3>
                   <p className="mt-1 font-mono text-[11px] text-[#4b4231]">
-                    {activeComp.name} · {activeComp.samples.toLocaleString()} total rows (
-                    {activeComp.test_samples.toLocaleString()} held-out test)
+                    {comparison.dataset} · {comparison.split}
                   </p>
                 </div>
-                <div className="flex gap-1.5">
-                  {(["ipl", "t20", "odi"] as CricketFormat[]).map((fmt) => (
-                    <button
-                      key={fmt}
-                      type="button"
-                      onClick={() => setCompFormat(fmt)}
-                      className={`border-2 px-2.5 py-1 font-pixel text-[8px] ${
-                        compFormat === fmt
-                          ? "border-[#14532d] bg-[#22c55e] text-[#052e16]"
-                          : "border-[#cbbd99] bg-[#e6dcc0] text-[#4b4231] hover:bg-[#dcd0b0]"
-                      }`}
-                    >
-                      {FORMAT_CONFIG[fmt].shortLabel}
-                    </button>
-                  ))}
-                </div>
+                <span className="border-2 border-[#14532d] bg-[#22c55e] px-2.5 py-1 font-pixel text-[8px] text-[#052e16]">
+                  IPL T20
+                </span>
               </div>
 
               {/* Comparison Table */}
               <div className="border-2 border-[#cbbd99] bg-[#fbf7ec] p-3">
                 <h3 className="font-pixel text-[8px] text-[#265917]">
-                  ALGORITHM BENCHMARK ({FORMAT_CONFIG[compFormat].shortLabel})
+                  3-MODEL COMPARISON (IPL T20)
                 </h3>
                 <div className="mt-2 overflow-x-auto">
                   <table className="w-full min-w-[560px] font-mono text-xs">
                     <thead>
                       <tr className="border-b-2 border-[#cbbd99] text-[#4b4231]">
-                        <th className="py-1.5 pr-2 text-left">Algorithm</th>
+                        <th className="py-1.5 pr-2 text-left">Model</th>
                         <th className="py-1.5 pr-2 text-left">Config</th>
                         <th className="py-1.5 pr-2 text-right">R²</th>
                         <th className="py-1.5 pr-2 text-right">MAE</th>
@@ -517,31 +290,34 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#e6dcc0] text-[#1f241c]">
-                      {activeComp.algorithms.map((algo) => (
-                        <tr
-                          key={algo.id}
-                          className={algo.is_active ? "bg-emerald-50/80 font-semibold" : ""}
-                        >
-                          <td className="py-2 pr-2">
-                            <span className={algo.is_active ? "text-[#166534] font-bold" : ""}>
-                              {algo.name}
-                            </span>
-                            {algo.is_active && (
-                              <span className="ml-1.5 inline-block border border-[#14532d] bg-[#22c55e] px-1 py-0.2 font-pixel text-[6px] text-[#052e16]">
-                                ACTIVE
+                      {comparison.algorithms.map((algo) => {
+                        const isHighlighted = modelType ? algo.id === modelType : algo.is_active;
+                        return (
+                          <tr
+                            key={algo.id}
+                            className={isHighlighted ? "bg-emerald-50/80 font-semibold" : ""}
+                          >
+                            <td className="py-2 pr-2">
+                              <span className={isHighlighted ? "text-[#166534] font-bold" : ""}>
+                                {algo.name}
                               </span>
-                            )}
-                          </td>
-                          <td className="py-2 pr-2 text-[11px] text-[#4b4231]">{algo.hyperparams}</td>
-                          <td className="py-2 pr-2 text-right font-bold text-[#166534]">
-                            {algo.r2.toFixed(2)}%
-                          </td>
-                          <td className="py-2 pr-2 text-right">{algo.mae.toFixed(2)}</td>
-                          <td className="py-2 pr-2 text-right">{algo.rmse.toFixed(2)}</td>
-                          <td className="py-2 pr-2 text-right">{algo.acc10.toFixed(2)}%</td>
-                          <td className="py-2 text-right">{algo.acc20.toFixed(2)}%</td>
-                        </tr>
-                      ))}
+                              {isHighlighted && (
+                                <span className="ml-1.5 inline-block border border-[#14532d] bg-[#22c55e] px-1 py-0.2 font-pixel text-[6px] text-[#052e16]">
+                                  {modelType ? "SELECTED" : "BEST R²"}
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2 pr-2 text-[11px] text-[#4b4231]">{algo.hyperparams}</td>
+                            <td className="py-2 pr-2 text-right font-bold text-[#166534]">
+                              {algo.r2.toFixed(2)}%
+                            </td>
+                            <td className="py-2 pr-2 text-right">{algo.mae.toFixed(2)}</td>
+                            <td className="py-2 pr-2 text-right">{algo.rmse.toFixed(2)}</td>
+                            <td className="py-2 pr-2 text-right">{algo.acc10.toFixed(2)}%</td>
+                            <td className="py-2 text-right">{algo.acc20.toFixed(2)}%</td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -556,22 +332,25 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
                     <span className="font-mono text-[10px] text-[#4b4231]">Higher is better</span>
                   </div>
                   <div className="mt-2.5 space-y-2">
-                    {activeComp.algorithms.map((algo) => (
-                      <div key={algo.id}>
-                        <div className="flex justify-between font-mono text-[11px]">
-                          <span className="truncate pr-2 text-[#1f241c]">{algo.name}</span>
-                          <span className="font-bold text-[#166534]">{algo.r2.toFixed(1)}%</span>
+                    {comparison.algorithms.map((algo) => {
+                      const isHighlighted = modelType ? algo.id === modelType : algo.is_active;
+                      return (
+                        <div key={algo.id}>
+                          <div className="flex justify-between font-mono text-[11px]">
+                            <span className="truncate pr-2 text-[#1f241c]">{algo.name}</span>
+                            <span className="font-bold text-[#166534]">{algo.r2.toFixed(2)}%</span>
+                          </div>
+                          <div className="mt-0.5 h-3 border border-[#a89b7c] bg-[#e6dcc0] p-0.5">
+                            <div
+                              className={`h-full transition-all duration-300 ${
+                                isHighlighted ? "bg-[#16a34a]" : "bg-[#78716c]"
+                              }`}
+                              style={{ width: `${Math.min(100, algo.r2)}%` }}
+                            />
+                          </div>
                         </div>
-                        <div className="mt-0.5 h-3 border border-[#a89b7c] bg-[#e6dcc0] p-0.5">
-                          <div
-                            className={`h-full transition-all duration-300 ${
-                              algo.is_active ? "bg-[#16a34a]" : "bg-[#78716c]"
-                            }`}
-                            style={{ width: `${Math.min(100, algo.r2)}%` }}
-                          />
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -582,22 +361,25 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
                     <span className="font-mono text-[10px] text-[#4b4231]">Lower is better</span>
                   </div>
                   <div className="mt-2.5 space-y-2">
-                    {activeComp.algorithms.map((algo) => (
-                      <div key={algo.id}>
-                        <div className="flex justify-between font-mono text-[11px]">
-                          <span className="truncate pr-2 text-[#1f241c]">{algo.name}</span>
-                          <span className="font-bold text-[#b45309]">{algo.mae.toFixed(2)}</span>
+                    {comparison.algorithms.map((algo) => {
+                      const isHighlighted = modelType ? algo.id === modelType : algo.is_active;
+                      return (
+                        <div key={algo.id}>
+                          <div className="flex justify-between font-mono text-[11px]">
+                            <span className="truncate pr-2 text-[#1f241c]">{algo.name}</span>
+                            <span className="font-bold text-[#b45309]">{algo.mae.toFixed(2)}</span>
+                          </div>
+                          <div className="mt-0.5 h-3 border border-[#a89b7c] bg-[#e6dcc0] p-0.5">
+                            <div
+                              className={`h-full transition-all duration-300 ${
+                                isHighlighted ? "bg-[#16a34a]" : "bg-[#d97706]"
+                              }`}
+                              style={{ width: `${Math.min(100, (algo.mae / maxMae) * 100)}%` }}
+                            />
+                          </div>
                         </div>
-                        <div className="mt-0.5 h-3 border border-[#a89b7c] bg-[#e6dcc0] p-0.5">
-                          <div
-                            className={`h-full transition-all duration-300 ${
-                              algo.is_active ? "bg-[#16a34a]" : "bg-[#d97706]"
-                            }`}
-                            style={{ width: `${Math.min(100, (algo.mae / maxMae) * 100)}%` }}
-                          />
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -608,22 +390,25 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
                     <span className="font-mono text-[10px] text-[#4b4231]">Lower is better</span>
                   </div>
                   <div className="mt-2.5 space-y-2">
-                    {activeComp.algorithms.map((algo) => (
-                      <div key={algo.id}>
-                        <div className="flex justify-between font-mono text-[11px]">
-                          <span className="truncate pr-2 text-[#1f241c]">{algo.name}</span>
-                          <span className="font-bold text-[#9f1239]">{algo.rmse.toFixed(2)}</span>
+                    {comparison.algorithms.map((algo) => {
+                      const isHighlighted = modelType ? algo.id === modelType : algo.is_active;
+                      return (
+                        <div key={algo.id}>
+                          <div className="flex justify-between font-mono text-[11px]">
+                            <span className="truncate pr-2 text-[#1f241c]">{algo.name}</span>
+                            <span className="font-bold text-[#9f1239]">{algo.rmse.toFixed(2)}</span>
+                          </div>
+                          <div className="mt-0.5 h-3 border border-[#a89b7c] bg-[#e6dcc0] p-0.5">
+                            <div
+                              className={`h-full transition-all duration-300 ${
+                                isHighlighted ? "bg-[#16a34a]" : "bg-[#be123c]"
+                              }`}
+                              style={{ width: `${Math.min(100, (algo.rmse / maxRmse) * 100)}%` }}
+                            />
+                          </div>
                         </div>
-                        <div className="mt-0.5 h-3 border border-[#a89b7c] bg-[#e6dcc0] p-0.5">
-                          <div
-                            className={`h-full transition-all duration-300 ${
-                              algo.is_active ? "bg-[#16a34a]" : "bg-[#be123c]"
-                            }`}
-                            style={{ width: `${Math.min(100, (algo.rmse / maxRmse) * 100)}%` }}
-                          />
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               </div>

@@ -1,0 +1,61 @@
+{
+  "dataset": "IPL + T20I (781 matches, 95,981 ball-by-ball rows)",
+  "split": "Unseen match-level split (624 train / 157 test matches, overs >= 5.0)",
+  "train_samples": 57065,
+  "test_samples": 14445,
+  "features": [
+    "runs",
+    "wickets",
+    "overs",
+    "striker",
+    "non_striker",
+    "runs_last_5",
+    "wickets_last_5",
+    "crr",
+    "recent_rr",
+    "balls_left",
+    "wickets_in_hand",
+    "is_powerplay",
+    "is_middle",
+    "is_death",
+    "is_ipl",
+    "venue_avg_total",
+    "venue_over_rr",
+    "runs_above_venue_par",
+    "delta_runs",
+    "delta_wickets"
+  ],
+  "best_algorithm": "Sequence LSTM (20-ball + Stadium Over-by-Over RR)",
+  "algorithms": [
+    {
+      "id": "lstm",
+      "name": "Sequence LSTM (20-ball + Stadium RR)",
+      "is_active": true,
+      "r2": 66.78,
+      "mae": 11.76,
+      "rmse": 15.48,
+      "acc10": 53.13,
+      "acc20": 82.31
+    },
+    {
+      "id": "rf_5",
+      "name": "Random Forest (5 base features)",
+      "is_active": false,
+      "r2": 66.12,
+      "mae": 11.64,
+      "rmse": 15.63,
+      "acc10": 53.9,
+      "acc20": 82.08
+    },
+    {
+      "id": "lr_5",
+      "name": "Linear Regression (5 base features)",
+      "is_active": false,
+      "r2": 65.7,
+      "mae": 12.07,
+      "rmse": 15.73,
+      "acc10": 51.77,
+      "acc20": 81.5
+    }
+  ]
+}

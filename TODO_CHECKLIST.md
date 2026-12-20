@@ -36,7 +36,7 @@ Ordered by **architectural dependency** so completing each item in sequence neve
 *Synced to the finalized ball, boundary, and wicket animations.*
 
 - [x] **Fans cheering at wicket also** — Visiting RCB (red-shirt) fans in the stands jump and cheer when an SRH wicket falls.
-- [ ] **Upload real sounds** — *(Procedural 3-level stadium audio is active; check this off once you upload/drop in your real `.mp3`/`.wav` stadium crowd clips.)*
+- [x] **Upload real sounds** — Integrated real stadium crowd roar (`crowd-cheer.mp3`) and Sunrisers Hyderabad theme song (`srh-theme.m4a`, playing in parallel on 6s and 50/100 milestones with 1-second smooth fade-out).
 
 ---
 
