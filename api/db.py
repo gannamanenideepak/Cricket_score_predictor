@@ -1,8 +1,10 @@
 """SQLite persistence for multi-game player leaderboards."""
 
+import contextlib
 import os
 import re
 import sqlite3
+import threading
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
@@ -12,6 +14,8 @@ _db_dir = os.path.dirname(os.path.abspath(DB_PATH))
 if _db_dir:
     os.makedirs(_db_dir, exist_ok=True)
 _VALID_NAME_RE = re.compile(r"[^A-Za-z0-9_@.\- ]+")
+_DB_INIT_LOCK = threading.Lock()
+_INITIALIZED_DB_PATH: Optional[str] = None
 
 
 def sanitize_player_name(raw: str) -> str:
@@ -24,104 +28,94 @@ def sanitize_player_name(raw: str) -> str:
 
 
 def _get_conn() -> sqlite3.Connection:
-    conn = sqlite3.connect(DB_PATH, timeout=10.0)
+    conn = sqlite3.connect(DB_PATH, timeout=10.0, check_same_thread=False)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL;")
+    conn.execute("PRAGMA synchronous=NORMAL;")
+    conn.execute("PRAGMA busy_timeout=10000;")
     return conn
 
 
 def init_db() -> None:
-    """Ensure the leaderboard table exists."""
-    with _get_conn() as conn:
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS leaderboard (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                game_id TEXT NOT NULL,
-                player_name TEXT NOT NULL,
-                best_score INTEGER NOT NULL,
-                updated_at TEXT NOT NULL,
-                UNIQUE(game_id, player_name)
+    """Ensure all database tables exist (runs once per DB_PATH)."""
+    global _INITIALIZED_DB_PATH
+    if _INITIALIZED_DB_PATH == DB_PATH:
+        return
+    with _DB_INIT_LOCK:
+        if _INITIALIZED_DB_PATH == DB_PATH:
+            return
+        conn = _get_conn()
+        try:
+            conn.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS leaderboard (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    game_id TEXT NOT NULL,
+                    player_name TEXT NOT NULL,
+                    best_score INTEGER NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    UNIQUE(game_id, player_name)
+                );
+                CREATE INDEX IF NOT EXISTS idx_leaderboard_rank
+                    ON leaderboard (game_id, best_score DESC, updated_at ASC);
+                CREATE TABLE IF NOT EXISTS moment_votes (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    category TEXT NOT NULL,
+                    moment_id TEXT NOT NULL,
+                    voter_id TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    UNIQUE(category, voter_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_moment_votes_cat
+                    ON moment_votes (category, moment_id);
+                CREATE TABLE IF NOT EXISTS umpire_seen (
+                    player_key TEXT NOT NULL,
+                    mode TEXT NOT NULL,
+                    scenario_id TEXT NOT NULL,
+                    PRIMARY KEY (player_key, mode, scenario_id)
+                );
+                CREATE TABLE IF NOT EXISTS umpire_player_stats (
+                    player_key TEXT NOT NULL,
+                    mode TEXT NOT NULL,
+                    rounds_played INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (player_key, mode)
+                );
+                CREATE TABLE IF NOT EXISTS umpire_leaderboard (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    mode TEXT NOT NULL,
+                    player_key TEXT NOT NULL,
+                    player_name TEXT NOT NULL,
+                    best_points INTEGER NOT NULL,
+                    best_time_ms INTEGER NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    UNIQUE(mode, player_key)
+                );
+                CREATE INDEX IF NOT EXISTS idx_umpire_lb_rank
+                    ON umpire_leaderboard (mode, best_points DESC, best_time_ms ASC, updated_at ASC);
+                CREATE TABLE IF NOT EXISTS site_visits (
+                    visitor_id TEXT PRIMARY KEY,
+                    first_seen TEXT NOT NULL,
+                    last_seen TEXT NOT NULL,
+                    visit_count INTEGER NOT NULL DEFAULT 1
+                );
+                """
             )
-            """
-        )
-        conn.execute(
-            "CREATE INDEX IF NOT EXISTS idx_leaderboard_rank ON leaderboard (game_id, best_score DESC, updated_at ASC)"
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS moment_votes (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                category TEXT NOT NULL,
-                moment_id TEXT NOT NULL,
-                voter_id TEXT NOT NULL,
-                created_at TEXT NOT NULL,
-                UNIQUE(category, voter_id)
-            )
-            """
-        )
-        conn.execute(
-            "CREATE INDEX IF NOT EXISTS idx_moment_votes_cat ON moment_votes (category, moment_id)"
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS umpire_seen (
-                player_key TEXT NOT NULL,
-                mode TEXT NOT NULL,
-                scenario_id TEXT NOT NULL,
-                PRIMARY KEY (player_key, mode, scenario_id)
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS umpire_player_stats (
-                player_key TEXT NOT NULL,
-                mode TEXT NOT NULL,
-                rounds_played INTEGER NOT NULL DEFAULT 0,
-                PRIMARY KEY (player_key, mode)
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS umpire_leaderboard (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                mode TEXT NOT NULL,
-                player_key TEXT NOT NULL,
-                player_name TEXT NOT NULL,
-                best_points INTEGER NOT NULL,
-                best_time_ms INTEGER NOT NULL,
-                updated_at TEXT NOT NULL,
-                UNIQUE(mode, player_key)
-            )
-            """
-        )
-        conn.execute(
-            "CREATE INDEX IF NOT EXISTS idx_umpire_lb_rank ON umpire_leaderboard (mode, best_points DESC, best_time_ms ASC, updated_at ASC)"
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS site_visits (
-                visitor_id TEXT PRIMARY KEY,
-                first_seen TEXT NOT NULL,
-                last_seen TEXT NOT NULL,
-                visit_count INTEGER NOT NULL DEFAULT 1
-            )
-            """
-        )
-        conn.commit()
+            conn.commit()
+        finally:
+            conn.close()
+        _INITIALIZED_DB_PATH = DB_PATH
 
 
 def get_leaderboard(game_id: str = "guess_score", limit: int = 10) -> List[Dict[str, Any]]:
     """Return top players for a game ordered by best_score DESC."""
     init_db()
-    with _get_conn() as conn:
+    with contextlib.closing(_get_conn()) as conn:
         rows = conn.execute(
             """
             SELECT player_name, best_score, updated_at
             FROM leaderboard
             WHERE game_id = ?
-            ORDER BY best_score DESC, updated_at ASC
+            ORDER BY best_score DESC, updated_at ASC, id ASC
             LIMIT ?
             """,
             (game_id, limit),
@@ -143,30 +137,36 @@ def submit_score(game_id: str, player_name: str, score: int) -> Dict[str, Any]:
     clean_name = sanitize_player_name(player_name)
     now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
-    with _get_conn() as conn:
+    with contextlib.closing(_get_conn()) as conn:
+        conn.execute("BEGIN IMMEDIATE")
         existing = conn.execute(
-            "SELECT best_score FROM leaderboard WHERE game_id = ? AND LOWER(player_name) = LOWER(?)",
+            "SELECT id, best_score, updated_at FROM leaderboard WHERE game_id = ? AND LOWER(player_name) = LOWER(?)",
             (game_id, clean_name),
         ).fetchone()
 
         if existing is None:
-            conn.execute(
+            cur = conn.execute(
                 "INSERT INTO leaderboard (game_id, player_name, best_score, updated_at) VALUES (?, ?, ?, ?)",
                 (game_id, clean_name, int(score), now_iso),
             )
+            row_id = int(cur.lastrowid or 0)
             best_score = int(score)
+            best_updated_at = now_iso
             is_new_best = True
         else:
+            row_id = int(existing["id"])
             prev_best = int(existing["best_score"])
             if score > prev_best:
                 conn.execute(
-                    "UPDATE leaderboard SET best_score = ?, player_name = ?, updated_at = ? WHERE game_id = ? AND LOWER(player_name) = LOWER(?)",
-                    (int(score), clean_name, now_iso, game_id, clean_name),
+                    "UPDATE leaderboard SET best_score = ?, player_name = ?, updated_at = ? WHERE id = ?",
+                    (int(score), clean_name, now_iso, row_id),
                 )
                 best_score = int(score)
+                best_updated_at = now_iso
                 is_new_best = True
             else:
                 best_score = prev_best
+                best_updated_at = str(existing["updated_at"])
                 is_new_best = False
         conn.commit()
 
@@ -174,9 +174,13 @@ def submit_score(game_id: str, player_name: str, score: int) -> Dict[str, Any]:
             """
             SELECT COUNT(*) + 1 AS rk
             FROM leaderboard
-            WHERE game_id = ? AND best_score > ?
+            WHERE game_id = ?
+              AND (
+                best_score > ?
+                OR (best_score = ? AND (updated_at < ? OR (updated_at = ? AND id < ?)))
+              )
             """,
-            (game_id, best_score),
+            (game_id, best_score, best_score, best_updated_at, best_updated_at, row_id),
         ).fetchone()
         rank = int(rank_row["rk"]) if rank_row else 1
 
@@ -186,6 +190,7 @@ def submit_score(game_id: str, player_name: str, score: int) -> Dict[str, Any]:
         "best_score": best_score,
         "is_new_best": is_new_best,
         "rank": rank,
+        "is_top10": rank <= 10,
         "leaderboard": get_leaderboard(game_id, limit=10),
     }
 
@@ -269,10 +274,11 @@ def pick_umpire_round_ids(
     import random
 
     init_db()
-    clean_name = " ".join(player_name.strip().split())[:24] or "Player"
+    clean_name = sanitize_player_name(player_name) if player_name.strip() else "Player"
     pkey = clean_name.lower()
 
-    with _get_conn() as conn:
+    with contextlib.closing(_get_conn()) as conn:
+        conn.execute("BEGIN IMMEDIATE")
         seen_rows = conn.execute(
             "SELECT scenario_id FROM umpire_seen WHERE player_key = ? AND mode = ?",
             (pkey, mode),
@@ -343,13 +349,13 @@ def pick_umpire_round_ids(
 def get_umpire_leaderboard(mode: str, limit: int = 10) -> List[Dict[str, Any]]:
     """Return Global Top 10 for LBW or Run Out, ranked by best_points DESC, best_time_ms ASC."""
     init_db()
-    with _get_conn() as conn:
+    with contextlib.closing(_get_conn()) as conn:
         rows = conn.execute(
             """
             SELECT player_name, best_points, best_time_ms, updated_at
             FROM umpire_leaderboard
             WHERE mode = ?
-            ORDER BY best_points DESC, best_time_ms ASC, updated_at ASC
+            ORDER BY best_points DESC, best_time_ms ASC, updated_at ASC, id ASC
             LIMIT ?
             """,
             (mode, limit),
@@ -378,24 +384,28 @@ def submit_umpire_score(
     pkey = clean_name.lower()
     now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
-    with _get_conn() as conn:
+    with contextlib.closing(_get_conn()) as conn:
+        conn.execute("BEGIN IMMEDIATE")
         existing = conn.execute(
-            "SELECT best_points, best_time_ms FROM umpire_leaderboard WHERE mode = ? AND player_key = ?",
+            "SELECT id, best_points, best_time_ms, updated_at FROM umpire_leaderboard WHERE mode = ? AND player_key = ?",
             (mode, pkey),
         ).fetchone()
 
         if existing is None:
-            conn.execute(
+            cur = conn.execute(
                 """
                 INSERT INTO umpire_leaderboard (mode, player_key, player_name, best_points, best_time_ms, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?)
                 """,
                 (mode, pkey, clean_name, int(points), int(total_time_ms), now_iso),
             )
+            row_id = int(cur.lastrowid or 0)
             best_points = int(points)
             best_time_ms = int(total_time_ms)
+            best_updated_at = now_iso
             is_new_best = True
         else:
+            row_id = int(existing["id"])
             prev_pts = int(existing["best_points"])
             prev_ms = int(existing["best_time_ms"])
             beats = (points > prev_pts) or (points == prev_pts and total_time_ms < prev_ms)
@@ -404,24 +414,20 @@ def submit_umpire_score(
                     """
                     UPDATE umpire_leaderboard
                     SET player_name = ?, best_points = ?, best_time_ms = ?, updated_at = ?
-                    WHERE mode = ? AND player_key = ?
+                    WHERE id = ?
                     """,
-                    (clean_name, int(points), int(total_time_ms), now_iso, mode, pkey),
+                    (clean_name, int(points), int(total_time_ms), now_iso, row_id),
                 )
                 best_points = int(points)
                 best_time_ms = int(total_time_ms)
+                best_updated_at = now_iso
                 is_new_best = True
             else:
                 best_points = prev_pts
                 best_time_ms = prev_ms
+                best_updated_at = str(existing["updated_at"])
                 is_new_best = False
         conn.commit()
-
-        best_row = conn.execute(
-            "SELECT updated_at FROM umpire_leaderboard WHERE mode = ? AND player_key = ?",
-            (mode, pkey),
-        ).fetchone()
-        best_updated_at = best_row["updated_at"] if best_row else now_iso
 
         rank_row = conn.execute(
             """
@@ -431,10 +437,20 @@ def submit_umpire_score(
               AND (
                 best_points > ?
                 OR (best_points = ? AND best_time_ms < ?)
-                OR (best_points = ? AND best_time_ms = ? AND updated_at < ?)
+                OR (best_points = ? AND best_time_ms = ? AND (updated_at < ? OR (updated_at = ? AND id < ?)))
               )
             """,
-            (mode, best_points, best_points, best_time_ms, best_points, best_time_ms, best_updated_at),
+            (
+                mode,
+                best_points,
+                best_points,
+                best_time_ms,
+                best_points,
+                best_time_ms,
+                best_updated_at,
+                best_updated_at,
+                row_id,
+            ),
         ).fetchone()
         rank = int(rank_row["rk"]) if rank_row else 1
 

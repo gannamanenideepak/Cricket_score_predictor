@@ -280,16 +280,19 @@ def evaluate_guess_round(payload: GuessEvaluateRequest):
         if snap is None:
             raise HTTPException(status_code=404, detail=f"Snapshot {item.snapshot_id} not found.")
 
-        lstm_res = predict_lstm_score(
-            runs=snap["runs"],
-            wickets=snap["wickets"],
-            overs=snap["overs"],
-            striker=snap["striker"],
-            non_striker=snap["non_striker"],
-            venue=snap["venue"],
-            runs_last_5=snap["runs_last_5"],
-            wickets_last_5=snap["wickets_last_5"],
-        )
+        try:
+            lstm_res = predict_lstm_score(
+                runs=snap["runs"],
+                wickets=snap["wickets"],
+                overs=snap["overs"],
+                striker=snap["striker"],
+                non_striker=snap["non_striker"],
+                venue=snap["venue"],
+                runs_last_5=snap["runs_last_5"],
+                wickets_last_5=snap["wickets_last_5"],
+            )
+        except ModelNotFoundError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
         lstm_pred = int(lstm_res["predicted"])
         actual = int(snap["actual_total"])
         user_marks = _score_guess(item.user_guess, actual)
@@ -321,7 +324,10 @@ def evaluate_guess_round(payload: GuessEvaluateRequest):
             }
         )
 
-    lb_res = submit_score("guess_score", payload.player_name, user_total_marks)
+    try:
+        lb_res = submit_score("guess_score", payload.player_name, user_total_marks)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {
         "user_total_score": user_total_marks,
         "lstm_total_score": lstm_total_marks,
@@ -341,7 +347,10 @@ class SuperOverSubmitRequest(BaseModel):
 @app.post("/game/super-over/submit")
 def submit_super_over_score(payload: SuperOverSubmitRequest):
     """Save Super Over score and return updated Global Top 10 leaderboard."""
-    lb_res = submit_score("super_over", payload.player_name, payload.runs)
+    try:
+        lb_res = submit_score("super_over", payload.player_name, payload.runs)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {
         "runs": payload.runs,
         "wickets": payload.wickets,
@@ -604,7 +613,10 @@ def submit_umpire_round(payload: UmpireSubmitRequest):
             correct_count += 1
             total_points += diff
 
-    lb_res = submit_umpire_score(payload.mode, payload.player_name, total_points, total_time_ms)
+    try:
+        lb_res = submit_umpire_score(payload.mode, payload.player_name, total_points, total_time_ms)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {
         "mode": payload.mode,
         "total_points": total_points,

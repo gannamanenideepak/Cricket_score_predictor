@@ -2230,6 +2230,16 @@ export default function App() {
       {/* PLAY REAL CRICKET (BATTING MODE, SEPARATE CAMERA & GRAPHICS) */}
       {realCricketOpen && (
         <RealCricketMode
+          playerName={playerName}
+          onSetPlayerName={(name) => {
+            setPlayerName(name);
+            try {
+              if (name) window.localStorage.setItem("crease_player_name", name);
+              else window.localStorage.removeItem("crease_player_name");
+            } catch {
+              // ignore storage errors
+            }
+          }}
           reducedMotion={reducedMotion}
           onClose={() => setRealCricketOpen(false)}
         />

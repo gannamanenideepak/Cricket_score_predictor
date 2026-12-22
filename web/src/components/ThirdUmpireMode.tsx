@@ -1388,8 +1388,8 @@ export const ThirdUmpireMode: React.FC<ThirdUmpireModeProps> = ({
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              const trimmed = nameInput.trim();
-              if (!trimmed) return;
+              const trimmed = nameInput.trim().slice(0, 24);
+              if (!trimmed || !/[A-Za-z0-9]/.test(trimmed)) return;
               onSetPlayerName(trimmed);
               void fetchRound(mode, trimmed);
             }}
@@ -1408,12 +1408,12 @@ export const ThirdUmpireMode: React.FC<ThirdUmpireModeProps> = ({
               onChange={(e) => setNameInput(e.target.value)}
               placeholder="e.g. @Manoj_SRH"
               autoFocus
-              className="mt-3 w-full border-[3px] border-[#5b3d1e] bg-[#fffdf5] px-3 py-2 font-mono text-sm font-bold outline-none focus:border-[#f26522]"
+              className="mt-3 w-full border-[3px] border-[#5b3d1e] bg-[#fffdf5] px-3 py-2 font-mono text-base font-bold outline-none focus:border-[#f26522] sm:text-sm"
             />
             <div className="mt-4 flex gap-2">
               <button
                 type="submit"
-                disabled={!nameInput.trim()}
+                disabled={!nameInput.trim() || !/[A-Za-z0-9]/.test(nameInput)}
                 className="flex-1 border-4 border-[#5b3d1e] bg-[#f26522] py-2 font-pixel text-[9px] text-white shadow-[0_3px_0_#3e2412]"
               >
                 ENTER BOX
@@ -1472,6 +1472,20 @@ export const ThirdUmpireMode: React.FC<ThirdUmpireModeProps> = ({
                     </div>
                   )}
                 </>
+              ) : errorMsg ? (
+                <div className="mt-4 border-2 border-red-400 bg-red-100 p-2.5 text-xs font-bold text-red-900">
+                  <p>{errorMsg}</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setErrorMsg(null);
+                      void handleNextScenario();
+                    }}
+                    className="mt-2 border-2 border-red-700 bg-red-600 px-3 py-1 font-pixel text-[8px] text-white"
+                  >
+                    Retry Submit
+                  </button>
+                </div>
               ) : (
                 <div className="mt-4 font-mono text-sm">Calculating score...</div>
               )}

@@ -199,7 +199,7 @@ export async function fetchGuessRound(timeoutMs = 15000): Promise<GuessRoundResp
 export async function evaluateGuessRound(
   playerName: string,
   answers: Array<{ snapshot_id: number; user_guess: number }>,
-  timeoutMs = 30000
+  timeoutMs = 60000
 ): Promise<GuessEvaluateResponse> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
@@ -210,10 +210,87 @@ export async function evaluateGuessRound(
       body: JSON.stringify({ player_name: playerName, answers }),
       signal: controller.signal,
     });
-    if (!res.ok) throw new ApiError("Failed to evaluate guesses.", "server", res.status);
+    if (!res.ok) {
+      let detail = "Failed to evaluate guesses.";
+      try {
+        const body = (await res.json()) as { detail?: string };
+        if (body?.detail) detail = body.detail;
+      } catch {
+        // ignore JSON parse errors
+      }
+      throw new ApiError(detail, res.status === 422 ? "validation" : "server", res.status);
+    }
     return (await res.json()) as GuessEvaluateResponse;
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw new ApiError("Server took too long to respond. Please retry.", "timeout");
+    }
+    throw new ApiError("Could not submit your guesses. Please check the API connection.", "network");
   } finally {
     window.clearTimeout(timer);
+  }
+}
+
+export async function submitSuperOverScore(
+  payload: { player_name: string; runs: number; wickets: number; balls: number },
+  timeoutMs = 60000
+): Promise<{
+  player_name: string;
+  runs: number;
+  best_score: number;
+  is_new_best: boolean;
+  rank: number;
+  is_top10: boolean;
+  leaderboard: LeaderboardEntry[];
+}> {
+  const attempt = async () => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(`${API_BASE_URL}/game/super-over/submit`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        let detail = "Failed to submit Super Over score.";
+        try {
+          const body = (await res.json()) as { detail?: string };
+          if (body?.detail) detail = body.detail;
+        } catch {
+          // ignore
+        }
+        throw new ApiError(detail, res.status === 422 ? "validation" : "server", res.status);
+      }
+      return (await res.json()) as {
+        player_name: string;
+        runs: number;
+        best_score: number;
+        is_new_best: boolean;
+        rank: number;
+        is_top10: boolean;
+        leaderboard: LeaderboardEntry[];
+      };
+    } catch (err) {
+      if (err instanceof ApiError) throw err;
+      if (err instanceof DOMException && err.name === "AbortError") {
+        throw new ApiError("Score submission timed out.", "timeout");
+      }
+      throw new ApiError("Could not reach the server to save your score.", "network");
+    } finally {
+      window.clearTimeout(timer);
+    }
+  };
+
+  try {
+    return await attempt();
+  } catch (err) {
+    if (err instanceof ApiError && (err.kind === "network" || (err.status ?? 0) >= 500)) {
+      return await attempt();
+    }
+    throw err;
   }
 }
 

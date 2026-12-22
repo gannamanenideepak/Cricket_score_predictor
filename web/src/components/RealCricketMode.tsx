@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import { API_BASE_URL } from "../api/client";
+import { API_BASE_URL, submitSuperOverScore } from "../api/client";
 import { buildVoxelStadium, ScoreboardEventBanner } from "../voxel/stadiumBuilder";
 import { createVoxelTextures } from "../voxel/textures";
 import { animateRig, BattingShotType, createPlayerRig, RigPose } from "../voxel/playerRig";
@@ -34,9 +34,10 @@ import {
 } from "../utils/sound";
 
 const API_BASE = API_BASE_URL;
-const PLAYER_NAME_KEY = "crease_player_name";
 
 export interface RealCricketModeProps {
+  playerName: string;
+  onSetPlayerName: (name: string) => void;
   onClose: () => void;
   reducedMotion?: boolean;
 }
@@ -98,18 +99,18 @@ function formatOvers(balls: number): string {
 }
 
 export const RealCricketMode: React.FC<RealCricketModeProps> = ({
+  playerName,
+  onSetPlayerName,
   onClose,
   reducedMotion = false,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
 
-  const [playerName, setPlayerName] = useState<string>(() => {
-    if (typeof window === "undefined") return "";
-    return window.localStorage.getItem(PLAYER_NAME_KEY) || "";
-  });
   const [leaderboard, setLeaderboard] = useState<SuperOverLeaderboardEntry[]>([]);
   const [playerRank, setPlayerRank] = useState<number | null>(null);
   const [isTop10, setIsTop10] = useState(false);
+  const [submitStatus, setSubmitStatus] = useState<"idle" | "submitting" | "saved" | "error">("idle");
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const [runs, setRuns] = useState(0);
   const [wickets, setWickets] = useState(0);
@@ -121,16 +122,12 @@ export const RealCricketMode: React.FC<RealCricketModeProps> = ({
   const [battingMode, setBattingMode] = useState<SuperOverBattingMode>("defense");
   const [selectedShot, setSelectedShot] = useState<SuperOverShot>("cover");
   const [timingProgress, setTimingProgress] = useState(0);
-  const [banner, setBanner] = useState<SuperOverBanner | null>(() => {
-    const existing =
-      typeof window !== "undefined" ? window.localStorage.getItem(PLAYER_NAME_KEY) || "" : "";
-    return {
-      text: existing ? `Playing as ${existing}` : "READY AT UPPAL",
-      subtext: "Click BOWL! then press a shot button to bat",
-      tone: "neutral",
-      visible: true,
-    };
-  });
+  const [banner, setBanner] = useState<SuperOverBanner | null>(() => ({
+    text: playerName ? `Playing as ${playerName}` : "READY AT UPPAL",
+    subtext: "Click BOWL! then press a shot button to bat",
+    tone: "neutral",
+    visible: true,
+  }));
   const [isNight, setIsNight] = useState(false);
 
   // Preload SRH anthem + crowd cheer and fetch Global Top 10 leaderboard on mount
@@ -146,50 +143,58 @@ export const RealCricketMode: React.FC<RealCricketModeProps> = ({
       .catch(() => {});
   }, []);
 
-  const handleSavePlayerName = useCallback((name: string) => {
-    const trimmed = name.trim();
-    if (!trimmed) return;
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem(PLAYER_NAME_KEY, trimmed);
-    }
-    setPlayerName(trimmed);
-    setBanner({
-      text: `Playing as ${trimmed}`,
-      subtext: "Click BOWL! then press a shot button to bat",
-      tone: "neutral",
-      visible: true,
-    });
-  }, []);
+  const handleSavePlayerName = useCallback(
+    (name: string) => {
+      const trimmed = name.trim().slice(0, 24);
+      if (!trimmed || !/[A-Za-z0-9]/.test(trimmed)) return;
+      onSetPlayerName(trimmed);
+      setBanner({
+        text: `Playing as ${trimmed}`,
+        subtext: "Click BOWL! then press a shot button to bat",
+        tone: "neutral",
+        visible: true,
+      });
+    },
+    [onSetPlayerName]
+  );
 
-  // Submit Super Over score when phase transitions to gameover
+  // Submit Super Over score as soon as the over ends (even during the brief result banner)
   const submittedRef = useRef(false);
+  const doSubmitScore = useCallback(() => {
+    if (!playerName) return;
+    setSubmitStatus("submitting");
+    setSubmitError(null);
+    submitSuperOverScore({
+      player_name: playerName,
+      runs,
+      wickets,
+      balls,
+    })
+      .then((data) => {
+        if (Array.isArray(data.leaderboard)) setLeaderboard(data.leaderboard);
+        if (typeof data.rank === "number") setPlayerRank(data.rank);
+        setIsTop10(Boolean(data.is_top10));
+        setSubmitStatus("saved");
+      })
+      .catch((err) => {
+        submittedRef.current = false;
+        setSubmitStatus("error");
+        setSubmitError(err instanceof Error ? err.message : "Could not save score.");
+      });
+  }, [playerName, runs, wickets, balls]);
+
+  const overComplete = phase === "gameover" || balls >= MAX_BALLS || wickets >= MAX_WICKETS;
   useEffect(() => {
-    if (phase !== "gameover") {
+    if (!overComplete) {
       submittedRef.current = false;
+      setSubmitStatus("idle");
+      setSubmitError(null);
       return;
     }
     if (submittedRef.current || !playerName) return;
     submittedRef.current = true;
-
-    fetch(`${API_BASE}/game/super-over/submit`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        player_name: playerName,
-        runs,
-        wickets,
-        balls,
-      }),
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!data) return;
-        if (Array.isArray(data.leaderboard)) setLeaderboard(data.leaderboard);
-        if (typeof data.rank === "number") setPlayerRank(data.rank);
-        setIsTop10(Boolean(data.is_top10));
-      })
-      .catch(() => {});
-  }, [phase, playerName, runs, wickets, balls]);
+    doSubmitScore();
+  }, [overComplete, playerName, doSubmitScore]);
 
   // Mutable simulation state shared with the Three.js real-time physics loop
   const simRef = useRef<{
@@ -1143,6 +1148,9 @@ export const RealCricketMode: React.FC<RealCricketModeProps> = ({
         leaderboard={leaderboard}
         playerRank={playerRank}
         isTop10={isTop10}
+        submitStatus={submitStatus}
+        submitError={submitError}
+        onRetrySubmit={doSubmitScore}
         runs={runs}
         wickets={wickets}
         maxWickets={MAX_WICKETS}

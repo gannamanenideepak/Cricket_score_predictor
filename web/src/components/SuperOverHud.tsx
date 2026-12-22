@@ -42,7 +42,7 @@ export interface SuperOverBanner {
 export interface SuperOverLeaderboardEntry {
   player_name: string;
   best_score: number;
-  games_played: number;
+  games_played?: number;
 }
 
 export interface SuperOverHudProps {
@@ -56,6 +56,10 @@ export interface SuperOverHudProps {
   playerRank?: number | null;
   /** Whether player is in Global Top 10 */
   isTop10?: boolean;
+  /** Submission status for gameover leaderboard */
+  submitStatus?: "idle" | "submitting" | "saved" | "error";
+  submitError?: string | null;
+  onRetrySubmit?: () => void;
   /** Current total runs scored in the Super Over */
   runs: number;
   /** Current wickets lost */
@@ -176,6 +180,9 @@ export const SuperOverHud: React.FC<SuperOverHudProps> = ({
   leaderboard,
   playerRank = null,
   isTop10 = false,
+  submitStatus = "idle",
+  submitError = null,
+  onRetrySubmit,
   runs,
   wickets,
   maxWickets = 2,
@@ -576,8 +583,28 @@ export const SuperOverHud: React.FC<SuperOverHudProps> = ({
                   GLOBAL TOP 10 LEADERBOARD
                 </div>
                 <div className="mt-1.5 max-h-28 space-y-0.5 overflow-y-auto font-mono text-[11px]">
+                  {submitStatus === "error" && (
+                    <div className="mb-1 flex items-center justify-between gap-2 border border-red-400 bg-red-100 px-2 py-1 text-[10px] font-bold text-red-900">
+                      <span className="min-w-0 truncate">{submitError || "Could not save score."}</span>
+                      {onRetrySubmit && (
+                        <button
+                          type="button"
+                          onClick={onRetrySubmit}
+                          className="shrink-0 border border-red-700 bg-red-600 px-2 py-0.5 font-pixel text-[7px] text-white"
+                        >
+                          Retry
+                        </button>
+                      )}
+                    </div>
+                  )}
                   {leaderboard.length === 0 ? (
-                    <div className="text-[#7c5c38]">Submitting score...</div>
+                    <div className="text-[#7c5c38]">
+                      {submitStatus === "error"
+                        ? "Score not saved yet — tap Retry."
+                        : submitStatus === "submitting"
+                          ? "Submitting score..."
+                          : "No scores yet — be #1!"}
+                    </div>
                   ) : (
                     leaderboard.slice(0, 10).map((entry, idx) => (
                       <div

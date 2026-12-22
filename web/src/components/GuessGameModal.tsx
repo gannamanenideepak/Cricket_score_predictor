@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { evaluateGuessRound, fetchGuessRound, fetchLeaderboard } from "../api/client";
+import { ApiError, evaluateGuessRound, fetchGuessRound, fetchLeaderboard } from "../api/client";
 import type {
   GuessEvaluateResponse,
   GuessQuestion,
@@ -71,7 +71,11 @@ export const GuessGameModal: React.FC<GuessGameModalProps> = ({
   const handleSaveName = (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = nameInput.trim().slice(0, 24);
-    if (!cleaned) return;
+    if (!cleaned || !/[A-Za-z0-9]/.test(cleaned)) {
+      setErrorMsg("Enter a name with at least one letter or number (e.g. @Manoj_SRH).");
+      return;
+    }
+    setErrorMsg(null);
     onSetPlayerName(cleaned);
   };
 
@@ -94,8 +98,12 @@ export const GuessGameModal: React.FC<GuessGameModalProps> = ({
       ]);
       setResult(res);
       setLeaderboard(res.leaderboard);
-    } catch {
-      setErrorMsg("Could not submit your guesses. Please check the API connection.");
+    } catch (err) {
+      setErrorMsg(
+        err instanceof ApiError
+          ? err.message
+          : "Could not submit your guesses. Please check the API connection."
+      );
     } finally {
       setSubmitting(false);
     }
