@@ -12,7 +12,6 @@ let srhThemeBuffer: AudioBuffer | null = null;
 let srhThemeLoading: Promise<AudioBuffer | null> | null = null;
 
 let bgAudio: HTMLAudioElement | null = null;
-let bgMediaSource: MediaElementAudioSourceNode | null = null;
 let bgEnabled = false;
 let bgPausedForBall = false;
 let bgResumeTimer: number | null = null;
@@ -22,7 +21,7 @@ let ambientSrc: AudioBufferSourceNode | null = null;
 let ambientLfo: OscillatorNode | null = null;
 let ambientGain: GainNode | null = null;
 
-const BG_MUSIC_VOLUME = 0.14;
+const BG_MUSIC_VOLUME = 0.16;
 const CROWD_BED_GAIN = 0.055;
 
 function ensureBgAudio(): HTMLAudioElement | null {
@@ -30,7 +29,7 @@ function ensureBgAudio(): HTMLAudioElement | null {
   if (!bgAudio) {
     bgAudio = new Audio("/sounds/srh-song.mp3");
     bgAudio.loop = true;
-    bgAudio.volume = 1.0;
+    bgAudio.volume = BG_MUSIC_VOLUME;
     bgAudio.preload = "auto";
     bgAudio.addEventListener("error", () => {
       if (bgAudio && !bgAudio.src.endsWith("/sounds/srh-theme.m4a")) {
@@ -40,41 +39,6 @@ function ensureBgAudio(): HTMLAudioElement | null {
         }
       }
     });
-
-    // Route through Web Audio stadium-PA filter + subtle slapback echo so it sounds like stadium speakers, not earphones
-    const ctx = getCtx();
-    if (ctx && !bgMediaSource) {
-      try {
-        bgMediaSource = ctx.createMediaElementSource(bgAudio);
-        const paHighpass = ctx.createBiquadFilter();
-        paHighpass.type = "highpass";
-        paHighpass.frequency.value = 180;
-        const paLowpass = ctx.createBiquadFilter();
-        paLowpass.type = "lowpass";
-        paLowpass.frequency.value = 3800;
-
-        const dryGain = ctx.createGain();
-        dryGain.gain.value = BG_MUSIC_VOLUME;
-
-        const echoDelay = ctx.createDelay(0.5);
-        echoDelay.delayTime.value = 0.135; // ~135ms stadium bowl slapback
-        const echoGain = ctx.createGain();
-        echoGain.gain.value = BG_MUSIC_VOLUME * 0.34;
-
-        bgMediaSource.connect(paHighpass);
-        paHighpass.connect(paLowpass);
-        paLowpass.connect(dryGain);
-        dryGain.connect(ctx.destination);
-
-        paLowpass.connect(echoDelay);
-        echoDelay.connect(echoGain);
-        echoGain.connect(ctx.destination);
-      } catch {
-        bgAudio.volume = BG_MUSIC_VOLUME;
-      }
-    } else {
-      bgAudio.volume = BG_MUSIC_VOLUME;
-    }
   }
   return bgAudio;
 }
@@ -153,22 +117,37 @@ function stopCrowdBed(): void {
 function bindGestureUnlock(): void {
   if (bgUnlockBound || typeof window === "undefined") return;
   bgUnlockBound = true;
-  const events = ["pointerdown", "touchstart", "click", "keydown", "wheel"] as const;
-  const unlock = () => {
+  const events = ["pointerup", "touchend", "click", "keydown"] as const;
+  const cleanup = () => {
     events.forEach((ev) => window.removeEventListener(ev, unlock, true));
     bgUnlockBound = false;
-    if (!bgEnabled) return;
+  };
+  const unlock = () => {
+    if (!bgEnabled) {
+      cleanup();
+      return;
+    }
     const ctx = getCtx();
-    if (ctx) {
-      void ctx.resume().then(() => {
-        if (bgEnabled) {
-          startCrowdBed(ctx);
+    const ctxPromise = ctx
+      ? ctx.resume().then(() => {
+          if (bgEnabled) startCrowdBed(ctx);
+        })
+      : Promise.resolve();
+
+    const audio = !bgPausedForBall ? ensureBgAudio() : null;
+    const playPromise = audio ? audio.play() : Promise.resolve();
+
+    Promise.all([ctxPromise, playPromise])
+      .then(() => {
+        const ctxRunning = !ctx || ctx.state === "running";
+        const audioPlaying = !audio || !audio.paused;
+        if (ctxRunning && audioPlaying) {
+          cleanup();
         }
+      })
+      .catch(() => {
+        // Keep listeners attached until a valid user activation succeeds
       });
-    }
-    if (!bgPausedForBall) {
-      ensureBgAudio()?.play().catch(() => {});
-    }
   };
   events.forEach((ev) => window.addEventListener(ev, unlock, { capture: true, passive: true }));
 }
