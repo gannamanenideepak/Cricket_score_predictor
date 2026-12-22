@@ -8,8 +8,6 @@ import {
   MODEL_OPTIONS,
   MatchInput,
   ModelType,
-  PRESET_SCENARIOS,
-  PresetScenario,
   ValidationErrors,
 } from "../types/cricket";
 
@@ -25,10 +23,8 @@ interface HotbarProps {
   venues: string[];
   onChange: (next: MatchInput) => void;
   onPredict: () => void;
-  onSelectPreset: (preset: PresetScenario) => void;
   apiStatus: "warming" | "ready" | "error";
   predictState: "idle" | "warming" | "loading" | "success" | "error";
-  activePresetId: string | null;
   reducedMotion: boolean;
   onOpenGuessGame: () => void;
   onOpenAnalytics: () => void;
@@ -99,15 +95,12 @@ export const Hotbar: React.FC<HotbarProps> = ({
   venues,
   onChange,
   onPredict,
-  onSelectPreset,
   apiStatus,
   predictState,
-  activePresetId,
   reducedMotion,
   onOpenGuessGame,
   onOpenAnalytics,
 }) => {
-  const [drawerOpen, setDrawerOpen] = useState(false);
   const [modelDrawerOpen, setModelDrawerOpen] = useState(false);
   const dragStartRef = useRef<{ field: keyof MatchInput; startX: number; startVal: number } | null>(
     null
@@ -185,7 +178,7 @@ export const Hotbar: React.FC<HotbarProps> = ({
       : "Predict final score";
 
   return (
-    <div className="relative mx-auto w-full max-w-[1360px] px-2 pb-2 sm:px-4 sm:pb-3">
+    <div className="safe-pad-x safe-pad-bottom relative mx-auto w-full max-w-[1360px]">
       {/* Model Selector Pop-up Drawer */}
       <AnimatePresence>
         {modelDrawerOpen && (
@@ -194,7 +187,7 @@ export const Hotbar: React.FC<HotbarProps> = ({
             animate={{ opacity: 1, y: 0 }}
             exit={reducedMotion ? undefined : { opacity: 0, y: 10 }}
             transition={{ duration: 0.16 }}
-            className="mb-2 border-4 border-[#3a423c] bg-[#141a15]/95 p-2.5 shadow-[0_8px_24px_rgba(0,0,0,0.7)] backdrop-blur-md"
+            className="mb-2 max-h-[calc(100dvh-14rem)] overflow-y-auto border-4 border-[#3a423c] bg-[#141a15]/95 p-2.5 shadow-[0_8px_24px_rgba(0,0,0,0.7)] backdrop-blur-md sm:max-h-[calc(100dvh-9.5rem)] lg:max-h-[calc(100dvh-11rem)]"
           >
             <div className="mb-2 flex items-center justify-between border-b border-[#2d3a30] pb-1.5">
               <span className="font-pixel text-[8px] text-emerald-300">
@@ -203,7 +196,7 @@ export const Hotbar: React.FC<HotbarProps> = ({
               <button
                 type="button"
                 onClick={() => setModelDrawerOpen(false)}
-                className="font-pixel text-[8px] text-slate-300 hover:text-white"
+                className="border border-[#3a423c] bg-[#1a221c] px-2 py-1 font-pixel text-[8px] text-slate-300 hover:text-white"
               >
                 CLOSE ×
               </button>
@@ -235,57 +228,6 @@ export const Hotbar: React.FC<HotbarProps> = ({
                     </div>
                     <span className="mt-1 text-[10px] leading-tight text-slate-300">
                       {opt.description}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Quick Scenarios Pop-up Drawer */}
-      <AnimatePresence>
-        {drawerOpen && (
-          <motion.div
-            initial={reducedMotion ? false : { opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={reducedMotion ? undefined : { opacity: 0, y: 10 }}
-            transition={{ duration: 0.16 }}
-            className="mb-2 border-4 border-[#3a423c] bg-[#141a15]/95 p-2.5 shadow-[0_8px_24px_rgba(0,0,0,0.7)] backdrop-blur-md"
-          >
-            <div className="mb-2 flex items-center justify-between border-b border-[#2d3a30] pb-1.5">
-              <span className="font-pixel text-[8px] text-yellow-300">
-                QUICK SCENARIOS (SAVED IPL EXAMPLES)
-              </span>
-              <button
-                type="button"
-                onClick={() => setDrawerOpen(false)}
-                className="font-pixel text-[8px] text-slate-300 hover:text-white"
-              >
-                CLOSE ×
-              </button>
-            </div>
-            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-5">
-              {PRESET_SCENARIOS.map((preset) => {
-                const active = activePresetId === preset.id;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => {
-                      onSelectPreset(preset);
-                      setDrawerOpen(false);
-                    }}
-                    className={`flex flex-col items-start border-2 p-2 text-left transition-colors focus:outline-none focus:ring-2 focus:ring-yellow-400 ${
-                      active
-                        ? "border-yellow-400 bg-[#1f3323]"
-                        : "border-[#3a423c] bg-[#1a221c] hover:bg-[#232e26]"
-                    }`}
-                  >
-                    <span className="font-pixel text-[8px] text-emerald-300">{preset.label}</span>
-                    <span className="mt-1 text-[10px] leading-tight text-slate-300">
-                      {preset.description}
                     </span>
                   </button>
                 );
@@ -370,7 +312,7 @@ export const Hotbar: React.FC<HotbarProps> = ({
               {lstmErrors.wickets_last_5 && (
                 <div
                   role="alert"
-                  className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-1.5 w-48 -translate-x-1/2 border-2 border-red-400 bg-[#2b1214] px-2 py-1 text-center text-[10px] font-semibold text-red-100 shadow-lg"
+                  className="pointer-events-none absolute bottom-full right-0 z-50 mb-1.5 w-48 border-2 border-red-400 bg-[#2b1214] px-2 py-1 text-center text-[10px] font-semibold text-red-100 shadow-lg lg:left-1/2 lg:right-auto lg:-translate-x-1/2"
                 >
                   {lstmErrors.wickets_last_5}
                 </div>
@@ -404,9 +346,9 @@ export const Hotbar: React.FC<HotbarProps> = ({
       </AnimatePresence>
 
       {/* Inventory-Style Floating Hotbar (dark glass + wooden trim) */}
-      <div className="flex flex-wrap items-stretch justify-center gap-1.5 border-[3px] border-[#6b4423] bg-[#0e1410]/85 p-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-md sm:flex-nowrap sm:justify-between">
-        {/* 5 Inventory Slots (2 rows on mobile, 1 row on desktop) */}
-        <div className="grid w-full grid-cols-3 gap-1 sm:flex sm:flex-1 sm:gap-1.5">
+      <div className="flex flex-wrap items-stretch justify-center gap-1 border-[3px] border-[#6b4423] bg-[#0e1410]/85 p-1 shadow-[0_8px_24px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-md sm:flex-nowrap sm:justify-between sm:gap-1.5 sm:p-1.5">
+        {/* 5 Inventory Slots + Match Analytics (2 rows on portrait, 1 row on landscape/desktop) */}
+        <div className="grid w-full grid-cols-3 gap-1 sm:flex sm:min-w-0 sm:flex-1 sm:gap-1 lg:gap-1.5">
           {slots.map((s) => {
             const val = input[s.key];
             const err = errors[s.key];
@@ -418,7 +360,7 @@ export const Hotbar: React.FC<HotbarProps> = ({
                 onPointerMove={handlePointerMove}
                 onPointerUp={handlePointerUp}
                 title={`${s.label} — type, arrow keys, +/-, or drag horizontally`}
-                className={`group relative flex cursor-ew-resize flex-col items-center justify-between border-2 px-1 py-1 sm:flex-1 sm:px-2 ${
+                className={`group relative flex min-w-0 touch-none cursor-ew-resize flex-col items-center justify-between border-2 px-1 py-1 sm:flex-1 lg:px-2 ${
                   err
                     ? "border-red-500 bg-[#2b1214]"
                     : "border-[#4b554e] bg-[#242925] hover:border-yellow-400/70"
@@ -428,15 +370,25 @@ export const Hotbar: React.FC<HotbarProps> = ({
                 {err && (
                   <div
                     role="alert"
-                    className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 w-48 -translate-x-1/2 border-2 border-red-400 bg-[#2b1214] px-2 py-1 text-center text-[10px] font-semibold text-red-100 shadow-lg"
+                    className={`pointer-events-none absolute bottom-full z-50 mb-2 w-44 border-2 border-red-400 bg-[#2b1214] px-2 py-1 text-center text-[10px] font-semibold text-red-100 shadow-lg ${
+                      s.key === "runs"
+                        ? "left-0"
+                        : s.key === "overs"
+                          ? "right-0 sm:left-1/2 sm:right-auto sm:-translate-x-1/2"
+                          : s.key === "striker"
+                            ? "left-0 sm:left-1/2 sm:-translate-x-1/2"
+                            : s.key === "non_striker"
+                              ? "left-1/2 -translate-x-1/2 sm:left-auto sm:right-0 sm:translate-x-0"
+                              : "left-1/2 -translate-x-1/2"
+                    }`}
                   >
                     {err}
                   </div>
                 )}
 
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-0.5 lg:gap-1">
                   <SlotIcon kind={s.key} />
-                  <span className="font-pixel text-[6px] sm:text-[7px] text-[#cbd5e1]">
+                  <span className="font-pixel text-[6px] sm:text-[6px] lg:text-[7px] text-[#cbd5e1]">
                     {s.short}
                   </span>
                 </div>
@@ -452,7 +404,7 @@ export const Hotbar: React.FC<HotbarProps> = ({
                         updateField(s.key, Math.max(s.min, val - 1));
                       }
                     }}
-                    className="flex h-6 w-5 shrink-0 items-center justify-center border border-[#525b54] bg-[#161a17] font-mono text-xs font-bold text-white hover:bg-[#333c35] active:translate-y-0.5"
+                    className="hidden h-6 w-5 shrink-0 items-center justify-center border border-[#525b54] bg-[#161a17] font-mono text-xs font-bold text-white hover:bg-[#333c35] active:translate-y-0.5 lg:flex"
                   >
                     -
                   </button>
@@ -473,7 +425,7 @@ export const Hotbar: React.FC<HotbarProps> = ({
                       const parsed = s.isOvers ? parseFloat(raw) : parseInt(raw, 10);
                       updateField(s.key, parsed);
                     }}
-                    className="w-full min-w-[2.4rem] bg-transparent text-center font-mono text-sm sm:text-base font-extrabold text-white focus:bg-[#101411] focus:outline-none"
+                    className="w-full min-w-[1.5rem] bg-transparent text-center font-mono text-[11px] font-extrabold text-white focus:bg-[#101411] focus:outline-none sm:text-xs lg:min-w-[2.4rem] lg:text-base"
                   />
 
                   <button
@@ -486,7 +438,7 @@ export const Hotbar: React.FC<HotbarProps> = ({
                         updateField(s.key, Math.min(s.max, val + 1));
                       }
                     }}
-                    className="flex h-6 w-5 shrink-0 items-center justify-center border border-[#525b54] bg-[#161a17] font-mono text-xs font-bold text-white hover:bg-[#333c35] active:translate-y-0.5"
+                    className="hidden h-6 w-5 shrink-0 items-center justify-center border border-[#525b54] bg-[#161a17] font-mono text-xs font-bold text-white hover:bg-[#333c35] active:translate-y-0.5 lg:flex"
                   >
                     +
                   </button>
@@ -494,73 +446,65 @@ export const Hotbar: React.FC<HotbarProps> = ({
               </div>
             );
           })}
-        </div>
 
-        {/* Right Side of Hotbar: Model Selector + Presets + Predict + Play Guess Game + Analytics */}
-        <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto sm:flex-nowrap">
+          {/* Match Analytics button right beside Non-Striker Runs */}
           <button
             type="button"
-            onClick={() => {
-              setModelDrawerOpen((o) => !o);
-              setDrawerOpen(false);
-            }}
+            onClick={onOpenAnalytics}
+            title="Current Match Analytics"
+            className="flex flex-col items-center justify-center border-2 border-[#4b554e] bg-[#242925] px-1.5 py-1 font-pixel text-[6px] text-sky-300 hover:border-sky-400 hover:bg-[#303732] focus:outline-none focus:ring-2 focus:ring-sky-400 lg:px-2 lg:text-[7px]"
+          >
+            <span>MATCH</span>
+            <span className="mt-0.5 hidden lg:inline">ANALYTICS</span>
+            <span className="mt-0.5 lg:hidden">STATS</span>
+          </button>
+        </div>
+
+        {/* Right Side of Hotbar: Model Selector + Predict + Play Guess Game */}
+        <div className="grid w-full grid-cols-[auto_1fr_auto] items-center gap-1 sm:flex sm:w-auto sm:flex-nowrap lg:gap-1.5">
+          <button
+            type="button"
+            onClick={() => setModelDrawerOpen((o) => !o)}
             aria-expanded={modelDrawerOpen}
             title="Select ML Model (LSTM, Random Forest, Linear Regression)"
-            className={`flex h-[38px] shrink-0 items-center gap-1 whitespace-nowrap border-2 px-2.5 font-pixel text-[7px] sm:text-[8px] focus:outline-none focus:ring-2 focus:ring-yellow-400 ${
+            className={`flex h-9 shrink-0 items-center gap-1 whitespace-nowrap border-2 px-2 font-pixel text-[6.5px] focus:outline-none focus:ring-2 focus:ring-yellow-400 sm:h-8 lg:h-[38px] lg:px-2.5 lg:text-[8px] ${
               modelType === "lstm"
                 ? "border-emerald-400 bg-[#1a2e20] text-emerald-300 hover:bg-[#223b2a]"
                 : "border-[#4b554e] bg-[#242925] text-emerald-300 hover:bg-[#303732]"
             }`}
           >
-            <span>Model: {activeModelOption.shortLabel}</span>
+            <span className="hidden lg:inline">Model: </span>
+            <span>{activeModelOption.shortLabel}</span>
             <span>{modelDrawerOpen ? "▼" : "▲"}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setDrawerOpen((o) => !o);
-              setModelDrawerOpen(false);
-            }}
-            aria-expanded={drawerOpen}
-            className="flex h-[38px] shrink-0 items-center gap-1 whitespace-nowrap border-2 border-[#4b554e] bg-[#242925] px-2.5 font-pixel text-[7px] sm:text-[8px] text-yellow-300 hover:bg-[#303732] focus:outline-none focus:ring-2 focus:ring-yellow-400"
-          >
-            <span>Presets</span>
-            <span>{drawerOpen ? "▼" : "▲"}</span>
           </button>
 
           <button
             type="button"
             onClick={onPredict}
             disabled={hasErrors || isBusy}
-            className="pixel-stone-btn flex h-[38px] flex-1 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap border-2 border-[#14532d] bg-[#22c55e] px-3.5 font-pixel text-[8px] sm:text-[9px] text-[#052e16] disabled:cursor-not-allowed disabled:opacity-55 focus:outline-none focus:ring-2 focus:ring-yellow-400 sm:flex-initial"
+            className="pixel-stone-btn flex h-9 shrink-0 items-center justify-center gap-1 whitespace-nowrap border-2 border-[#14532d] bg-[#22c55e] px-2.5 font-pixel text-[7px] text-[#052e16] disabled:cursor-not-allowed disabled:opacity-55 focus:outline-none focus:ring-2 focus:ring-yellow-400 sm:h-8 sm:flex-initial lg:h-[38px] lg:px-3.5 lg:text-[9px]"
           >
             {isBusy && (
               <span className="inline-block h-3 w-3 animate-spin border-2 border-[#052e16] border-t-transparent" />
             )}
-            <span>{predictLabel}</span>
+            <span className="lg:hidden">{isBusy ? predictLabel : "Predict"}</span>
+            <span className="hidden lg:inline">{predictLabel}</span>
           </button>
 
-          {/* Side-by-side Play Guess Game (stone-highlighted) + Analytics inside the Hotbar */}
+          {/* Play Guess Game (stone-highlighted) */}
           <button
             type="button"
             onClick={onOpenGuessGame}
             title="Play Guess the Score Challenge & Global Top 10 Leaderboard"
-            className="pixel-stone-btn flex h-[38px] shrink-0 flex-col items-center justify-center whitespace-nowrap border-2 border-[#854d0e] bg-[#facc15] px-3 text-[#422006] hover:bg-[#fde047] focus:outline-none focus:ring-2 focus:ring-yellow-300"
+            className="pixel-stone-btn flex h-9 shrink-0 flex-col items-center justify-center whitespace-nowrap border-2 border-[#854d0e] bg-[#facc15] px-2.5 text-[#422006] hover:bg-[#fde047] focus:outline-none focus:ring-2 focus:ring-yellow-300 sm:h-8 lg:h-[38px] lg:px-3"
           >
-            <span className="font-pixel text-[8px] leading-none">Play Guess Game</span>
-            <span className="mt-0.5 font-mono text-[9px] font-bold leading-none text-[#713f12]">
+            <span className="font-pixel text-[7px] leading-none lg:text-[8px]">
+              <span className="lg:hidden">Guess</span>
+              <span className="hidden lg:inline">Play Guess Game</span>
+            </span>
+            <span className="mt-0.5 hidden font-mono text-[9px] font-bold leading-none text-[#713f12] lg:block">
               (Compete with LSTM)
             </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenAnalytics}
-            title="ML Comparison & Match Analytics"
-            className="flex h-[38px] shrink-0 items-center justify-center whitespace-nowrap border-2 border-[#4b554e] bg-[#242925] px-2.5 font-pixel text-[7px] sm:text-[8px] text-sky-300 hover:bg-[#303732] focus:outline-none focus:ring-2 focus:ring-yellow-400"
-          >
-            Analytics
           </button>
         </div>
       </div>

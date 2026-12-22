@@ -15,6 +15,7 @@ export interface ScoreboardState {
   overs: string;
   predicted: number | null;
   eventBanner?: ScoreboardEventBanner | null;
+  superOverBalls?: string[];
 }
 
 export interface StumpSet {
@@ -27,6 +28,8 @@ export interface StumpSet {
   }>;
 }
 
+export type SkyMode = "day" | "sunset" | "night";
+
 export interface StadiumBuild {
   root: THREE.Group;
   battingDugout: THREE.Group;
@@ -35,10 +38,11 @@ export interface StadiumBuild {
   rightStumps: StumpSet;
   updateScoreboard: (state: ScoreboardState) => void;
   updateCrowd: (time: number, excitement: number, wicketCelebrate?: boolean) => void;
-  updateAtmosphere: (time: number, isNight: boolean) => void;
+  updateAtmosphere: (time: number, skyMode: SkyMode | boolean) => void;
   updateDugoutBeacon: (time: number, hovered: boolean) => void;
   resetStumps: () => void;
   scatterLeftStumps: () => void;
+  setZingBails: (end: "left" | "right", lit: boolean, popped: boolean, popProgress?: number) => void;
   stepStumpPhysics: (dt: number) => void;
 }
 
@@ -223,8 +227,10 @@ export function buildVoxelStadium(
     });
   });
 
-  const leftStumps = createStumpSet(-10.5, oakMat, whiteMat);
-  const rightStumps = createStumpSet(10.5, oakMat, whiteMat);
+  const leftBailMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
+  const rightBailMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
+  const leftStumps = createStumpSet(-10.5, oakMat, leftBailMat);
+  const rightStumps = createStumpSet(10.5, oakMat, rightBailMat);
   root.add(leftStumps.group, rightStumps.group);
 
   // 3. WIDE, TALL FAN-ARMY AD BOARDS ALL AROUND THE 360° CIRCLE (leaving bays for Sight Screens & Dugouts)
@@ -1141,7 +1147,7 @@ export function buildVoxelStadium(
     total: 181,
     wickets: 5,
     overs: "15.4",
-    predicted: 132,
+    predicted: null,
   };
 
   const renderNormalScoreboard = (state: Omit<ScoreboardState, "eventBanner">) => {
@@ -1172,19 +1178,65 @@ export function buildVoxelStadium(
     drawRecess(186, 64, 108, 66, String(state.wickets));
     drawRecess(320, 64, 162, 66, state.overs);
 
-    sbCtx.fillStyle = "#fb923c";
-    sbCtx.font = 'bold 28px "JetBrains Mono", monospace';
-    sbCtx.textAlign = "left";
-    sbCtx.fillText("PREDICTED", 40, 202);
+    if (state.superOverBalls) {
+      sbCtx.fillStyle = "#fb923c";
+      sbCtx.font = 'bold 24px "JetBrains Mono", monospace';
+      sbCtx.textAlign = "left";
+      sbCtx.fillText("SUPER OVER", 26, 200);
 
-    drawRecess(
-      276,
-      154,
-      206,
-      72,
-      state.predicted !== null ? String(state.predicted) : "---",
-      true
-    );
+      for (let i = 0; i < 6; i++) {
+        const res = state.superOverBalls[i];
+        const cx = 228 + i * 44;
+        const cy = 191;
+        const r = 17;
+
+        sbCtx.beginPath();
+        sbCtx.arc(cx, cy, r, 0, Math.PI * 2);
+        if (!res) {
+          sbCtx.fillStyle = "#080b0e";
+          sbCtx.fill();
+          sbCtx.strokeStyle = "#4b5563";
+          sbCtx.lineWidth = 2.5;
+          sbCtx.stroke();
+        } else {
+          sbCtx.fillStyle =
+            res === "W"
+              ? "#dc2626"
+              : res === "6"
+                ? "#f26522"
+                : res === "4"
+                  ? "#facc15"
+                  : res === "0" || res === "•"
+                    ? "#374151"
+                    : "#f4edd8";
+          sbCtx.fill();
+          sbCtx.strokeStyle = res === "6" ? "#fdba74" : "#f4edd8";
+          sbCtx.lineWidth = 2;
+          sbCtx.stroke();
+
+          sbCtx.fillStyle = res === "4" || (res !== "W" && res !== "6" && res !== "0" && res !== "•")
+            ? "#11161b"
+            : "#ffffff";
+          sbCtx.font = 'bold 20px "JetBrains Mono", monospace';
+          sbCtx.textAlign = "center";
+          sbCtx.fillText(res === "0" ? "•" : res, cx, cy + 7);
+        }
+      }
+    } else {
+      sbCtx.fillStyle = "#fb923c";
+      sbCtx.font = 'bold 28px "JetBrains Mono", monospace';
+      sbCtx.textAlign = "left";
+      sbCtx.fillText("PREDICTED", 40, 202);
+
+      drawRecess(
+        276,
+        154,
+        206,
+        72,
+        state.predicted !== null ? String(state.predicted) : "---",
+        true
+      );
+    }
 
     boardGlow.intensity = 0;
     sbTex.needsUpdate = true;
@@ -1238,6 +1290,7 @@ export function buildVoxelStadium(
       wickets: state.wickets,
       overs: state.overs,
       predicted: state.predicted,
+      superOverBalls: state.superOverBalls,
     };
 
     if (bannerTimer !== null) {
@@ -1371,6 +1424,40 @@ export function buildVoxelStadium(
     birds.push(bg);
   }
 
+  // Day Sky Dome: natural blue sky everywhere, with warm sunset orange glow localized in the West
+  const sunsetCanvas = document.createElement("canvas");
+  sunsetCanvas.width = 512;
+  sunsetCanvas.height = 128;
+  const sCtx = sunsetCanvas.getContext("2d")!;
+  const sGrad = sCtx.createLinearGradient(0, 0, 0, 128);
+  sGrad.addColorStop(0.0, "#1d4ed8");
+  sGrad.addColorStop(0.25, "#3b82f6");
+  sGrad.addColorStop(0.38, "#60a5fa");
+  sGrad.addColorStop(0.45, "#93c5fd");
+  sGrad.addColorStop(0.49, "#dbeafe");
+  sGrad.addColorStop(0.5, "#fde68a");
+  sGrad.addColorStop(1.0, "#fed7aa");
+  sCtx.fillStyle = sGrad;
+  sCtx.fillRect(0, 0, 512, 128);
+
+  // Directional sunset orange glow centered at u=0.5 (x=256) so it never crosses the 0/512 UV seam, rotated to West
+  const westGlow = sCtx.createRadialGradient(256, 63, 6, 256, 63, 130);
+  westGlow.addColorStop(0.0, "rgba(249, 115, 22, 0.92)");
+  westGlow.addColorStop(0.38, "rgba(251, 146, 60, 0.58)");
+  westGlow.addColorStop(0.75, "rgba(253, 186, 116, 0.22)");
+  westGlow.addColorStop(1.0, "rgba(255, 237, 213, 0)");
+  sCtx.fillStyle = westGlow;
+  sCtx.fillRect(0, 0, 512, 128);
+  const sunsetTex = new THREE.CanvasTexture(sunsetCanvas);
+  sunsetTex.colorSpace = THREE.SRGBColorSpace;
+  const sunsetDome = new THREE.Mesh(
+    new THREE.SphereGeometry(180, 24, 16),
+    new THREE.MeshBasicMaterial({ map: sunsetTex, side: THREE.BackSide, fog: false })
+  );
+  sunsetDome.rotation.y = Math.PI * 0.75;
+  sunsetDome.visible = true;
+  root.add(sunsetDome);
+
   // 360-degree Starfield Dome (Night)
   const starGeo = new THREE.BufferGeometry();
   const starVerts: number[] = [];
@@ -1463,13 +1550,21 @@ export function buildVoxelStadium(
     });
   };
 
-  const updateAtmosphere = (time: number, isNight: boolean) => {
+  const updateAtmosphere = (time: number, skyMode: SkyMode | boolean) => {
+    const isNight = typeof skyMode === "boolean" ? skyMode : skyMode === "night";
+
     flagGroup.rotation.y = Math.sin(time * 4.5) * 0.22;
-    srhFlagMat.emissiveIntensity = isNight ? 0.6 : 0.1;
+    srhFlagMat.emissiveIntensity = isNight ? 0.6 : 0.18;
     minuteHand.rotation.z = -time * 0.6;
     hourHand.rotation.z = -time * 0.08;
     stars.visible = isNight;
-    boardGlow.intensity = isNight ? 3.8 : 0;
+    sunsetDome.visible = !isNight;
+    boardGlow.intensity = isNight ? 3.8 : 0.8;
+
+    // Warm sunlit clouds against the blue-to-orange Day sky
+    cloudTopMat.color.setHex(0xfff7ed);
+    cloudSideMat.color.setHex(0xffedd5);
+    cloudBottomMat.color.setHex(0xfdba74);
 
     clouds.forEach((c, idx) => {
       c.visible = !isNight;
@@ -1485,16 +1580,16 @@ export function buildVoxelStadium(
     });
 
     floodSpots.forEach((s) => {
-      s.intensity = isNight ? 210 : 0;
+      s.intensity = isNight ? 210 : 65;
     });
     lightCones.forEach((cone) => {
-      (cone.material as THREE.MeshBasicMaterial).opacity = isNight ? 0.075 : 0;
+      (cone.material as THREE.MeshBasicMaterial).opacity = isNight ? 0.075 : 0.02;
     });
     canopyUplights.forEach((pl) => {
-      pl.intensity = isNight ? 60 : 0;
+      pl.intensity = isNight ? 60 : 14;
     });
-    creamCanopyMat.emissiveIntensity = isNight ? 0.36 : 0;
-    beigeCanopyMat.emissiveIntensity = isNight ? 0.32 : 0;
+    creamCanopyMat.emissiveIntensity = isNight ? 0.36 : 0.08;
+    beigeCanopyMat.emissiveIntensity = isNight ? 0.32 : 0.06;
   };
 
   const updateDugoutBeacon = (time: number, hovered: boolean) => {
@@ -1519,6 +1614,11 @@ export function buildVoxelStadium(
 
   const resetStumps = () => {
     stumpsScattered = false;
+    [leftBailMat, rightBailMat].forEach((m) => {
+      m.color.setHex(0xf8fafc);
+      m.emissive.setHex(0x000000);
+      m.emissiveIntensity = 0;
+    });
     [leftStumps, rightStumps].forEach((set) => {
       set.pieces.forEach((p) => {
         p.mesh.position.copy(p.initPos);
@@ -1526,6 +1626,44 @@ export function buildVoxelStadium(
         p.vel.set(0, 0, 0);
         p.rotVel.set(0, 0, 0);
       });
+    });
+  };
+
+  const setZingBails = (
+    end: "left" | "right",
+    lit: boolean,
+    popped: boolean,
+    popProgress = 1
+  ) => {
+    const mat = end === "left" ? leftBailMat : rightBailMat;
+    const set = end === "left" ? leftStumps : rightStumps;
+    if (lit) {
+      mat.color.setHex(0xff2a2a);
+      mat.emissive.setHex(0xff0000);
+      mat.emissiveIntensity = 1.6;
+    } else {
+      mat.color.setHex(0xf8fafc);
+      mat.emissive.setHex(0x000000);
+      mat.emissiveIntensity = 0;
+    }
+    const dir = end === "left" ? -1 : 1;
+    // pieces[3] and pieces[4] are the two bails
+    [3, 4].forEach((idx, bIdx) => {
+      const p = set.pieces[idx];
+      if (!p) return;
+      if (!popped) {
+        p.mesh.position.copy(p.initPos);
+        p.mesh.rotation.set(0, 0, 0);
+      } else {
+        const u = Math.max(0, Math.min(1, popProgress));
+        const zDir = bIdx === 0 ? -1 : 1;
+        p.mesh.position.set(
+          p.initPos.x + dir * (0.28 * u),
+          p.initPos.y + 0.52 * Math.sin(u * Math.PI * 0.75) + 0.16 * u,
+          p.initPos.z + zDir * 0.34 * u
+        );
+        p.mesh.rotation.set(zDir * 0.9 * u, 0.6 * u, dir * 1.1 * u);
+      }
     });
   };
 
@@ -1556,7 +1694,7 @@ export function buildVoxelStadium(
     });
   };
 
-  updateScoreboard({ total: 181, wickets: 5, overs: "15.4", predicted: 132 });
+  updateScoreboard({ total: 181, wickets: 5, overs: "15.4", predicted: null });
   updateCrowd(0, 0);
 
   return {
@@ -1571,6 +1709,7 @@ export function buildVoxelStadium(
     updateDugoutBeacon,
     resetStumps,
     scatterLeftStumps,
+    setZingBails,
     stepStumpPhysics,
   };
 }

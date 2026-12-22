@@ -4,16 +4,28 @@ FastAPI prediction service for Cricket Score Predictor (Crease Master).
 
 from __future__ import annotations
 
+from html import escape
 import json
 import os
 import random
-from typing import Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field, model_validator
 
-from api.db import cast_moment_vote, get_leaderboard, get_moment_votes, submit_score
+from api.db import (
+    cast_moment_vote,
+    get_admin_overview,
+    get_leaderboard,
+    get_moment_votes,
+    get_umpire_leaderboard,
+    pick_umpire_round_ids,
+    record_site_visit,
+    submit_score,
+    submit_umpire_score,
+)
 from api.predictor import (
     FORMATS,
     ModelNotFoundError,
@@ -50,6 +62,7 @@ def _get_allowed_origins() -> list[str]:
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_get_allowed_origins(),
+    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],
@@ -318,6 +331,25 @@ def evaluate_guess_round(payload: GuessEvaluateRequest):
     }
 
 
+class SuperOverSubmitRequest(BaseModel):
+    player_name: str = Field(..., min_length=1, max_length=32)
+    runs: int = Field(..., ge=0, le=100)
+    wickets: int = Field(..., ge=0, le=2)
+    balls: int = Field(..., ge=0, le=6)
+
+
+@app.post("/game/super-over/submit")
+def submit_super_over_score(payload: SuperOverSubmitRequest):
+    """Save Super Over score and return updated Global Top 10 leaderboard."""
+    lb_res = submit_score("super_over", payload.player_name, payload.runs)
+    return {
+        "runs": payload.runs,
+        "wickets": payload.wickets,
+        "balls": payload.balls,
+        **lb_res,
+    }
+
+
 @app.get("/leaderboard")
 def read_leaderboard(
     game: str = Query(default="guess_score"),
@@ -327,8 +359,276 @@ def read_leaderboard(
     return {"game_id": game, "leaderboard": get_leaderboard(game, limit=limit)}
 
 
+# ---------------------------------------------------------------------------
+# Third Umpire Craft (LBW + Run Out, 100+100 scenarios, persistent Top 10)
+# ---------------------------------------------------------------------------
+
+UmpireMode = Literal["lbw", "runout", "combined"]
+_UMPIRE_POOL_CACHE: Dict[str, List[Dict[str, Any]]] = {}
+_SECRET_FIELDS = {"verdict", "deciding_rule", "explanation", "category", "contact_type"}
+
+
+def _get_umpire_pool(mode: Literal["lbw", "runout"]) -> List[Dict[str, Any]]:
+    if mode not in _UMPIRE_POOL_CACHE:
+        fname = "lbw_scenarios.json" if mode == "lbw" else "runout_scenarios.json"
+        root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        path = os.path.join(root_dir, "api", "data", fname)
+        if not os.path.exists(path):
+            raise HTTPException(status_code=500, detail=f"{fname} not generated.")
+        with open(path, encoding="utf-8") as f:
+            _UMPIRE_POOL_CACHE[mode] = json.load(f)
+    return _UMPIRE_POOL_CACHE[mode]
+
+
+def _sanitize_umpire_scenario(rec: Dict[str, Any]) -> Dict[str, Any]:
+    return {k: v for k, v in rec.items() if k not in _SECRET_FIELDS}
+
+
+class UmpireRoundRequest(BaseModel):
+    player_name: str = Field(..., min_length=1, max_length=24)
+    mode: UmpireMode
+
+
+class UmpireCheckRequest(BaseModel):
+    mode: UmpireMode
+    scenario_id: str = Field(..., min_length=1, max_length=32)
+    choice: Literal["OUT", "NOT OUT", "TIMEOUT"]
+    decision_time_ms: int = Field(..., ge=0, le=15000)
+
+
+class UmpireAnswerItem(BaseModel):
+    scenario_id: str = Field(..., min_length=1, max_length=32)
+    choice: Literal["OUT", "NOT OUT", "TIMEOUT"]
+    decision_time_ms: int = Field(..., ge=0, le=15000)
+
+
+class UmpireSubmitRequest(BaseModel):
+    player_name: str = Field(..., min_length=1, max_length=24)
+    mode: UmpireMode
+    answers: List[UmpireAnswerItem] = Field(..., min_length=3, max_length=6)
+
+    @model_validator(mode="after")
+    def validate_answer_count(self) -> "UmpireSubmitRequest":
+        expected = 6 if self.mode == "combined" else 3
+        if len(self.answers) != expected:
+            raise ValueError(f"Expected {expected} answers for mode={self.mode}.")
+        return self
+
+
+@app.post("/game/umpire/round")
+def start_umpire_round(payload: UmpireRoundRequest):
+    """Return 3 (or 6 combined: 3 LBW + 3 Run Out) random unseen scenarios without leaking verdicts."""
+    if not payload.player_name.strip():
+        raise HTTPException(status_code=422, detail="player_name cannot be blank.")
+    if payload.mode == "combined":
+        lbw_pool = _get_umpire_pool("lbw")
+        ro_pool = _get_umpire_pool("runout")
+        lbw_by_id = {s["id"]: s for s in lbw_pool}
+        ro_by_id = {s["id"]: s for s in ro_pool}
+        lbw_ids = pick_umpire_round_ids(payload.player_name, "lbw", lbw_pool, count=3)
+        ro_ids = pick_umpire_round_ids(payload.player_name, "runout", ro_pool, count=3)
+        scenarios = [_sanitize_umpire_scenario(lbw_by_id[sid]) for sid in lbw_ids] + [
+            _sanitize_umpire_scenario(ro_by_id[sid]) for sid in ro_ids
+        ]
+        random.shuffle(scenarios)
+        return {"mode": payload.mode, "scenarios": scenarios}
+
+    pool = _get_umpire_pool(payload.mode)
+    by_id = {s["id"]: s for s in pool}
+    chosen_ids = pick_umpire_round_ids(payload.player_name, payload.mode, pool, count=3)
+    return {
+        "mode": payload.mode,
+        "scenarios": [_sanitize_umpire_scenario(by_id[sid]) for sid in chosen_ids],
+    }
+
+
+@app.post("/game/umpire/check")
+def check_umpire_decision(payload: UmpireCheckRequest):
+    """Evaluate a single scenario decision and return verdict, rule & replay metadata."""
+    if payload.mode == "combined":
+        lbw_pool = _get_umpire_pool("lbw")
+        ro_pool = _get_umpire_pool("runout")
+        rec = next((s for s in lbw_pool if s["id"] == payload.scenario_id), None)
+        actual_mode: Literal["lbw", "runout"] = "lbw"
+        if rec is None:
+            rec = next((s for s in ro_pool if s["id"] == payload.scenario_id), None)
+            actual_mode = "runout"
+    else:
+        actual_mode = payload.mode
+        pool = _get_umpire_pool(payload.mode)
+        rec = next((s for s in pool if s["id"] == payload.scenario_id), None)
+    if rec is None:
+        raise HTTPException(status_code=404, detail="Scenario not found.")
+    correct = payload.choice != "TIMEOUT" and payload.choice == rec["verdict"]
+    pts = int(rec["difficulty"]) if correct else 0
+
+    lbw_meta: Dict[str, Any] = {}
+    if actual_mode == "lbw":
+        from api.umpire_engine import BALL_RADIUS, STUMP_HALF_WIDTH, STUMP_TOP_Y, _is_leg_side, _is_off_side
+
+        hand = rec.get("batter_hand", "R")
+        pitch_z = float(rec.get("pitch_z", 0.0))
+        impact_z = float(rec.get("impact_z", 0.0))
+        proj_z = float(rec.get("projected_stump_z", 0.0))
+        proj_y = float(rec.get("projected_stump_y", 0.35))
+
+        if rec.get("full_toss"):
+            pitch_label = "FULL TOSS"
+        elif _is_leg_side(pitch_z, hand):
+            pitch_label = "OUTSIDE LEG"
+        elif _is_off_side(pitch_z, hand):
+            pitch_label = "OUTSIDE OFF"
+        else:
+            pitch_label = "IN-LINE"
+
+        if _is_leg_side(impact_z, hand):
+            impact_label = "OUTSIDE LEG"
+        elif _is_off_side(impact_z, hand):
+            impact_label = "OUTSIDE OFF (SHOT)" if rec.get("shot_offered", True) else "OUTSIDE OFF (NO SHOT)"
+        else:
+            impact_label = "IN-LINE"
+
+        hits_stumps = (
+            abs(proj_z) <= STUMP_HALF_WIDTH + BALL_RADIUS * 0.35
+            and 0.0 <= proj_y <= STUMP_TOP_Y + BALL_RADIUS * 0.35
+        )
+        wickets_label = (
+            "HITTING"
+            if hits_stumps
+            else ("GOING OVER" if proj_y > STUMP_TOP_Y + BALL_RADIUS * 0.35 else "MISSING")
+        )
+        lbw_meta = {
+            "no_ball": bool(rec.get("no_ball", False)),
+            "pitch_label": pitch_label,
+            "impact_label": impact_label,
+            "wickets_label": wickets_label,
+        }
+
+    runout_meta: Dict[str, Any] = {}
+    if actual_mode == "runout":
+        cat = rec.get("category", "")
+        bat_x = float(rec.get("bat_x", 0.0))
+        bat_y = float(rec.get("bat_y", 0.0))
+        foot_x = float(rec.get("foot_x", 0.0))
+        foot_y = float(rec.get("foot_y", 0.0))
+        direct_hit = bool(rec.get("direct_hit", False))
+        fielder_control = bool(rec.get("fielder_has_control", True))
+
+        if cat == "grounded_then_bounced":
+            bat_grounded_label = "YES (BOUNCED)"
+            bat_safe = True
+        elif bat_y <= 0.005:
+            bat_grounded_label = "YES (TURF)"
+            bat_safe = True
+        else:
+            bat_grounded_label = "NO (IN AIR)"
+            bat_safe = False
+
+        if foot_y <= 0.005:
+            foot_grounded_label = "YES (TURF)"
+            foot_safe = True
+        else:
+            foot_grounded_label = "NO (IN AIR)"
+            foot_safe = False
+
+        if cat == "on_the_line":
+            crease_label = "ON THE LINE"
+            crease_safe = False
+        elif bat_x > 0.005 or foot_x > 0.005:
+            crease_label = "BEHIND CREASE"
+            crease_safe = True
+        else:
+            crease_label = "SHORT OF LINE"
+            crease_safe = False
+
+        if not direct_hit and not fielder_control:
+            wicket_label = "NO CONTROL"
+            wicket_broken_out = False
+        elif cat == "stumps_hit_bail_delayed":
+            wicket_label = "BAIL DELAYED"
+            wicket_broken_out = False
+        else:
+            wicket_label = "BAIL REMOVED"
+            wicket_broken_out = True
+
+        runout_meta = {
+            "bat_grounded_label": bat_grounded_label,
+            "bat_grounded_safe": bat_safe,
+            "foot_grounded_label": foot_grounded_label,
+            "foot_grounded_safe": foot_safe,
+            "crease_label": crease_label,
+            "crease_safe": crease_safe,
+            "wicket_label": wicket_label,
+            "wicket_broken_out": wicket_broken_out,
+        }
+
+    return {
+        "scenario_id": rec["id"],
+        "correct": correct,
+        "verdict": rec["verdict"],
+        "deciding_rule": rec["deciding_rule"],
+        "explanation": rec["explanation"],
+        "points_earned": pts,
+        "contact_type": rec.get("contact_type"),
+        **lbw_meta,
+        **runout_meta,
+    }
+
+
+@app.post("/game/umpire/submit")
+def submit_umpire_round(payload: UmpireSubmitRequest):
+    """Score a completed 3-scenario round and update Global Top 10 leaderboard."""
+    if not payload.player_name.strip():
+        raise HTTPException(status_code=422, detail="player_name cannot be blank.")
+    if len({item.scenario_id for item in payload.answers}) != len(payload.answers):
+        raise HTTPException(status_code=422, detail="Duplicate scenario_id in answers.")
+    if payload.mode == "combined":
+        by_id = {s["id"]: s for s in (_get_umpire_pool("lbw") + _get_umpire_pool("runout"))}
+    else:
+        pool = _get_umpire_pool(payload.mode)
+        by_id = {s["id"]: s for s in pool}
+
+    total_points = 0
+    max_points = 0
+    correct_count = 0
+    total_time_ms = 0
+
+    for item in payload.answers:
+        rec = by_id.get(item.scenario_id)
+        if rec is None:
+            raise HTTPException(status_code=404, detail=f"Scenario {item.scenario_id} not found.")
+        diff = int(rec["difficulty"])
+        max_points += diff
+        total_time_ms += min(10000, max(0, int(item.decision_time_ms)))
+        if item.choice != "TIMEOUT" and item.choice == rec["verdict"]:
+            correct_count += 1
+            total_points += diff
+
+    lb_res = submit_umpire_score(payload.mode, payload.player_name, total_points, total_time_ms)
+    return {
+        "mode": payload.mode,
+        "total_points": total_points,
+        "max_points": max_points,
+        "correct_count": correct_count,
+        "total_time_ms": total_time_ms,
+        **lb_res,
+    }
+
+
+@app.get("/game/umpire/leaderboard")
+def read_umpire_leaderboard(
+    mode: UmpireMode = Query(default="lbw"),
+    limit: int = Query(default=10, ge=1, le=25),
+):
+    """Return Global Top 10 leaderboard for LBW or Run Out."""
+    return {"mode": mode, "leaderboard": get_umpire_leaderboard(mode, limit=limit)}
+
+
+VoteCategory = Literal["2026", "2025", "2024", "historic"]
+
+
 class MomentVoteRequest(BaseModel):
-    category: Literal["2026", "historic"]
+    category: VoteCategory
     moment_id: str = Field(..., min_length=1, max_length=128)
     voter_id: str = Field(..., min_length=1, max_length=128)
 
@@ -343,7 +643,7 @@ class MomentVoteRequest(BaseModel):
 
 @app.get("/srh/votes")
 def read_srh_votes(
-    category: Literal["2026", "historic"] = Query(default="2026"),
+    category: VoteCategory = Query(default="2026"),
     voter_id: Optional[str] = Query(default=None),
 ):
     """Return aggregated SRH moment vote counts for a category."""
@@ -358,3 +658,88 @@ def submit_srh_vote(payload: MomentVoteRequest):
         moment_id=payload.moment_id.strip(),
         voter_id=payload.voter_id.strip(),
     )
+
+
+class VisitRequest(BaseModel):
+    visitor_id: str = Field(..., min_length=1, max_length=64)
+
+
+@app.post("/analytics/visit")
+def track_site_visit(payload: VisitRequest):
+    """Increment unique & total visitor counters."""
+    return record_site_visit(payload.visitor_id)
+
+
+def _verify_admin_key(key: str) -> None:
+    expected = os.getenv("ADMIN_KEY", "srh-admin-2026")
+    if key != expected:
+        raise HTTPException(status_code=403, detail="Invalid admin key.")
+
+
+@app.get("/admin/stats")
+def admin_stats(key: str = Query(...)):
+    """Return full database snapshot (visitors, all player scores, and votes)."""
+    _verify_admin_key(key)
+    return get_admin_overview()
+
+
+@app.get("/admin/dashboard", response_class=HTMLResponse)
+def admin_dashboard(key: str = Query(...)):
+    """Simple browser-ready admin dashboard showing visitors and all players/scores."""
+    _verify_admin_key(key)
+    data = get_admin_overview()
+
+    def rows_html(items: List[Dict[str, Any]], cols: List[str]) -> str:
+        if not items:
+            return f"<tr><td colspan='{len(cols)}'>No records yet</td></tr>"
+        out = []
+        for item in items:
+            tds = "".join(f"<td>{escape(str(item.get(c, '')))}</td>" for c in cols)
+            out.append(f"<tr>{tds}</tr>")
+        return "".join(out)
+
+    html = f"""<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Crease Master 3D — Admin Dashboard</title>
+  <style>
+    body {{ font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #0f172a; color: #f8fafc; padding: 24px; max-width: 1000px; margin: auto; }}
+    h1 {{ color: #fb923c; }} h2 {{ color: #facc15; margin-top: 28px; }}
+    .cards {{ display: flex; gap: 16px; margin: 16px 0; flex-wrap: wrap; }}
+    .card {{ background: #1e293b; border: 2px solid #475569; padding: 14px 20px; border-radius: 6px; }}
+    .num {{ font-size: 26px; font-weight: 800; color: #4ade80; }}
+    table {{ width: 100%; border-collapse: collapse; margin-top: 8px; background: #1e293b; }}
+    th, td {{ border: 1px solid #334155; padding: 8px 10px; text-align: left; font-size: 13px; }}
+    th {{ background: #0284c7; color: #fff; }}
+  </style>
+</head>
+<body>
+  <h1>Crease Master 3D — Admin Dashboard</h1>
+  <p>DB Path: <code>{escape(str(data['db_path']))}</code></p>
+  <div class="cards">
+    <div class="card"><div>Unique Visitors</div><div class="num">{data['visitors']['unique_visitors']}</div></div>
+    <div class="card"><div>Total Page Visits</div><div class="num">{data['visitors']['total_visits']}</div></div>
+    <div class="card"><div>Guess Score Players</div><div class="num">{len(data['guess_score'])}</div></div>
+    <div class="card"><div>Super Over Players</div><div class="num">{len(data['super_over'])}</div></div>
+    <div class="card"><div>Umpire Players</div><div class="num">{len(data['umpire'])}</div></div>
+  </div>
+
+  <h2>Guess the Score (All Players)</h2>
+  <table><tr><th>Player</th><th>Best Score</th><th>Updated (UTC)</th></tr>
+  {rows_html(data['guess_score'], ['player_name', 'best_score', 'updated_at'])}</table>
+
+  <h2>Super Over (All Players)</h2>
+  <table><tr><th>Player</th><th>Best Runs</th><th>Updated (UTC)</th></tr>
+  {rows_html(data['super_over'], ['player_name', 'best_score', 'updated_at'])}</table>
+
+  <h2>Act Like Umpire (All Players)</h2>
+  <table><tr><th>Mode</th><th>Player</th><th>Best Points</th><th>Time (ms)</th><th>Updated (UTC)</th></tr>
+  {rows_html(data['umpire'], ['mode', 'player_name', 'best_points', 'best_time_ms', 'updated_at'])}</table>
+
+  <h2>SRH Moment Votes</h2>
+  <table><tr><th>Category</th><th>Moment ID</th><th>Votes</th></tr>
+  {rows_html(data['moment_votes'], ['category', 'moment_id', 'votes'])}</table>
+</body>
+</html>"""
+    return HTMLResponse(content=html)

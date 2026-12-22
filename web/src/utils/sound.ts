@@ -11,11 +11,167 @@ let crowdCheerLoading: Promise<AudioBuffer | null> | null = null;
 let srhThemeBuffer: AudioBuffer | null = null;
 let srhThemeLoading: Promise<AudioBuffer | null> | null = null;
 
+let bgAudio: HTMLAudioElement | null = null;
+let bgMediaSource: MediaElementAudioSourceNode | null = null;
+let bgEnabled = false;
+let bgPausedForBall = false;
+let bgResumeTimer: number | null = null;
+let bgUnlockBound = false;
+
 let ambientSrc: AudioBufferSourceNode | null = null;
 let ambientLfo: OscillatorNode | null = null;
 let ambientGain: GainNode | null = null;
 
-const AMBIENT_BASE_GAIN = 0.085;
+const BG_MUSIC_VOLUME = 0.14;
+const CROWD_BED_GAIN = 0.055;
+
+function ensureBgAudio(): HTMLAudioElement | null {
+  if (typeof window === "undefined") return null;
+  if (!bgAudio) {
+    bgAudio = new Audio("/sounds/srh-song.mp3");
+    bgAudio.loop = true;
+    bgAudio.volume = 1.0;
+    bgAudio.preload = "auto";
+    bgAudio.addEventListener("error", () => {
+      if (bgAudio && !bgAudio.src.endsWith("/sounds/srh-theme.m4a")) {
+        bgAudio.src = "/sounds/srh-theme.m4a";
+        if (bgEnabled && !bgPausedForBall) {
+          bgAudio.play().catch(() => {});
+        }
+      }
+    });
+
+    // Route through Web Audio stadium-PA filter + subtle slapback echo so it sounds like stadium speakers, not earphones
+    const ctx = getCtx();
+    if (ctx && !bgMediaSource) {
+      try {
+        bgMediaSource = ctx.createMediaElementSource(bgAudio);
+        const paHighpass = ctx.createBiquadFilter();
+        paHighpass.type = "highpass";
+        paHighpass.frequency.value = 180;
+        const paLowpass = ctx.createBiquadFilter();
+        paLowpass.type = "lowpass";
+        paLowpass.frequency.value = 3800;
+
+        const dryGain = ctx.createGain();
+        dryGain.gain.value = BG_MUSIC_VOLUME;
+
+        const echoDelay = ctx.createDelay(0.5);
+        echoDelay.delayTime.value = 0.135; // ~135ms stadium bowl slapback
+        const echoGain = ctx.createGain();
+        echoGain.gain.value = BG_MUSIC_VOLUME * 0.34;
+
+        bgMediaSource.connect(paHighpass);
+        paHighpass.connect(paLowpass);
+        paLowpass.connect(dryGain);
+        dryGain.connect(ctx.destination);
+
+        paLowpass.connect(echoDelay);
+        echoDelay.connect(echoGain);
+        echoGain.connect(ctx.destination);
+      } catch {
+        bgAudio.volume = BG_MUSIC_VOLUME;
+      }
+    } else {
+      bgAudio.volume = BG_MUSIC_VOLUME;
+    }
+  }
+  return bgAudio;
+}
+
+function startCrowdBed(ctx: AudioContext): void {
+  if (ambientSrc) return;
+  const src = ctx.createBufferSource();
+  src.buffer = getPinkNoiseBuffer(ctx);
+  src.loop = true;
+
+  const lowHum = ctx.createBiquadFilter();
+  lowHum.type = "bandpass";
+  lowHum.frequency.value = 310;
+  lowHum.Q.value = 1.2;
+
+  const midBuzz = ctx.createBiquadFilter();
+  midBuzz.type = "bandpass";
+  midBuzz.frequency.value = 820;
+  midBuzz.Q.value = 1.5;
+
+  const airLowpass = ctx.createBiquadFilter();
+  airLowpass.type = "lowpass";
+  airLowpass.frequency.value = 1850;
+
+  const masterGain = ctx.createGain();
+  masterGain.gain.setValueAtTime(0.001, ctx.currentTime);
+  masterGain.gain.linearRampToValueAtTime(CROWD_BED_GAIN, ctx.currentTime + 0.6);
+
+  const lfo = ctx.createOscillator();
+  lfo.type = "sine";
+  lfo.frequency.value = 0.28;
+  const lfoDepth = ctx.createGain();
+  lfoDepth.gain.value = 0.012;
+  lfo.connect(lfoDepth);
+  lfoDepth.connect(masterGain.gain);
+
+  src.connect(lowHum);
+  src.connect(midBuzz);
+  lowHum.connect(airLowpass);
+  midBuzz.connect(airLowpass);
+  airLowpass.connect(masterGain);
+  masterGain.connect(ctx.destination);
+
+  src.start();
+  lfo.start();
+  ambientSrc = src;
+  ambientLfo = lfo;
+  ambientGain = masterGain;
+}
+
+function stopCrowdBed(): void {
+  if (ambientSrc) {
+    try {
+      ambientSrc.stop();
+    } catch {
+      // ignore
+    }
+    ambientSrc.disconnect();
+    ambientSrc = null;
+  }
+  if (ambientLfo) {
+    try {
+      ambientLfo.stop();
+    } catch {
+      // ignore
+    }
+    ambientLfo.disconnect();
+    ambientLfo = null;
+  }
+  if (ambientGain) {
+    ambientGain.disconnect();
+    ambientGain = null;
+  }
+}
+
+function tryStartBgAudio(): void {
+  if (!bgEnabled || bgPausedForBall) return;
+  const audio = ensureBgAudio();
+  if (!audio) return;
+  const p = audio.play();
+  if (p && typeof p.catch === "function") {
+    p.catch(() => {
+      if (bgUnlockBound || typeof window === "undefined") return;
+      bgUnlockBound = true;
+      const unlock = () => {
+        bgUnlockBound = false;
+        window.removeEventListener("pointerdown", unlock);
+        window.removeEventListener("keydown", unlock);
+        if (bgEnabled && !bgPausedForBall) {
+          ensureBgAudio()?.play().catch(() => {});
+        }
+      };
+      window.addEventListener("pointerdown", unlock, { once: true });
+      window.addEventListener("keydown", unlock, { once: true });
+    });
+  }
+}
 
 function loadCrowdCheerBuffer(ctx: AudioContext): Promise<AudioBuffer | null> {
   if (crowdCheerBuffer) return Promise.resolve(crowdCheerBuffer);
@@ -100,85 +256,53 @@ function loadSrhThemeBuffer(ctx: AudioContext): Promise<AudioBuffer | null> {
 }
 
 export function setAmbientCrowd(enabled: boolean): void {
+  bgEnabled = enabled;
+  if (bgResumeTimer !== null) {
+    window.clearTimeout(bgResumeTimer);
+    bgResumeTimer = null;
+  }
   if (!enabled) {
-    if (ambientSrc) {
-      try {
-        ambientSrc.stop();
-      } catch {
-        // ignore
-      }
-      ambientSrc.disconnect();
-      ambientSrc = null;
+    if (bgAudio) {
+      bgAudio.pause();
     }
-    if (ambientLfo) {
-      try {
-        ambientLfo.stop();
-      } catch {
-        // ignore
-      }
-      ambientLfo.disconnect();
-      ambientLfo = null;
-    }
-    if (ambientGain) {
-      ambientGain.disconnect();
-      ambientGain = null;
-    }
+    stopCrowdBed();
     return;
   }
 
-  if (ambientSrc) return;
+  bgPausedForBall = false;
   const ctx = getCtx();
-  if (!ctx) return;
+  if (ctx) {
+    void loadCrowdCheerBuffer(ctx);
+    void loadSrhThemeBuffer(ctx);
+    startCrowdBed(ctx);
+  }
+  tryStartBgAudio();
+}
 
-  // Preload the real stadium crowd roar MP3 & SRH theme M4A in the background
-  void loadCrowdCheerBuffer(ctx);
-  void loadSrhThemeBuffer(ctx);
+export function pauseBgMusic(): void {
+  bgPausedForBall = true;
+  if (bgResumeTimer !== null) {
+    window.clearTimeout(bgResumeTimer);
+    bgResumeTimer = null;
+  }
+  if (bgAudio && !bgAudio.paused) {
+    bgAudio.pause();
+  }
+}
 
-  const src = ctx.createBufferSource();
-  src.buffer = getPinkNoiseBuffer(ctx);
-  src.loop = true;
-
-  // Dual vocal-formant filters for realistic crowd chatter/buzz
-  const lowHum = ctx.createBiquadFilter();
-  lowHum.type = "bandpass";
-  lowHum.frequency.value = 310;
-  lowHum.Q.value = 1.2;
-
-  const midBuzz = ctx.createBiquadFilter();
-  midBuzz.type = "bandpass";
-  midBuzz.frequency.value = 820;
-  midBuzz.Q.value = 1.5;
-
-  const airLowpass = ctx.createBiquadFilter();
-  airLowpass.type = "lowpass";
-  airLowpass.frequency.value = 1900;
-
-  const masterGain = ctx.createGain();
-  masterGain.gain.setValueAtTime(0.001, ctx.currentTime);
-  masterGain.gain.linearRampToValueAtTime(AMBIENT_BASE_GAIN, ctx.currentTime + 0.6);
-
-  // Subtle LFO so the stadium buzz swells naturally
-  const lfo = ctx.createOscillator();
-  lfo.type = "sine";
-  lfo.frequency.value = 0.28;
-  const lfoDepth = ctx.createGain();
-  lfoDepth.gain.value = 0.015;
-  lfo.connect(lfoDepth);
-  lfoDepth.connect(masterGain.gain);
-
-  src.connect(lowHum);
-  src.connect(midBuzz);
-  lowHum.connect(airLowpass);
-  midBuzz.connect(airLowpass);
-  airLowpass.connect(masterGain);
-  masterGain.connect(ctx.destination);
-
-  src.start();
-  lfo.start();
-
-  ambientSrc = src;
-  ambientLfo = lfo;
-  ambientGain = masterGain;
+export function resumeBgMusicAfterDelay(enabled: boolean, delayMs = 2000): void {
+  if (bgResumeTimer !== null) {
+    window.clearTimeout(bgResumeTimer);
+    bgResumeTimer = null;
+  }
+  if (!enabled) return;
+  bgResumeTimer = window.setTimeout(() => {
+    bgResumeTimer = null;
+    bgPausedForBall = false;
+    if (bgEnabled) {
+      tryStartBgAudio();
+    }
+  }, delayMs);
 }
 
 /**
@@ -283,6 +407,13 @@ export function stopActiveEventSounds(): void {
   }
 }
 
+export function preloadSuperOverAudio(): void {
+  const ctx = getCtx();
+  if (!ctx) return;
+  void loadCrowdCheerBuffer(ctx);
+  void loadSrhThemeBuffer(ctx);
+}
+
 /**
  * Level 2 (High): Huge Uppal Stadium crowd roar & cheers on a 4 or 6!
  */
@@ -351,13 +482,6 @@ export function playCrowdCheer(
     realGain.connect(eventBus);
     realSrc.start(now, clipOffset, clipDuration);
     stops.push(() => realSrc.stop());
-
-    if (ambientGain) {
-      ambientGain.gain.cancelScheduledValues(now);
-      ambientGain.gain.setValueAtTime(ambientGain.gain.value, now);
-      ambientGain.gain.linearRampToValueAtTime(AMBIENT_BASE_GAIN * (isSix ? 1.8 : 1.4), now + 0.3);
-      ambientGain.gain.linearRampToValueAtTime(AMBIENT_BASE_GAIN, now + clipDuration);
-    }
     return;
   }
 
@@ -446,14 +570,6 @@ export function playCrowdCheer(
       stops.push(() => horn.stop());
     });
   }
-
-  // Swell ambient stadium bed during the cheer
-  if (ambientGain) {
-    ambientGain.gain.cancelScheduledValues(now);
-    ambientGain.gain.setValueAtTime(ambientGain.gain.value, now);
-    ambientGain.gain.linearRampToValueAtTime(AMBIENT_BASE_GAIN * 1.9, now + 0.3);
-    ambientGain.gain.linearRampToValueAtTime(AMBIENT_BASE_GAIN, now + duration);
-  }
 }
 
 /**
@@ -511,18 +627,8 @@ export function playWicketStumps(enabled: boolean): void {
   gaspSrc.start(now + 0.05, Math.random() * 1.5, 0.62);
   stops.push(() => gaspSrc.stop());
 
-  // 3. Pin-drop silence in the Uppal stands, followed by a hushed low murmur
-  if (ambientGain) {
-    ambientGain.gain.cancelScheduledValues(now);
-    ambientGain.gain.setValueAtTime(ambientGain.gain.value, now);
-    // Drop to near-zero pin-drop silence
-    ambientGain.gain.linearRampToValueAtTime(0.004, now + 0.35);
-    // Hold stunned silence for ~2 seconds
-    ambientGain.gain.setValueAtTime(0.004, now + 2.35);
-    // Slowly recover back to medium stadium buzz
-    ambientGain.gain.linearRampToValueAtTime(AMBIENT_BASE_GAIN, now + 4.4);
-  } else {
-    // Even if ambient wasn't active, play a very faint stunned murmur during the silence
+  // 3. Pin-drop stunned murmur
+  {
     const murmur = ctx.createBufferSource();
     murmur.buffer = getPinkNoiseBuffer(ctx);
     const mf = ctx.createBiquadFilter();

@@ -66,7 +66,7 @@ export const ProjectInfoModal: React.FC<ProjectInfoModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="project-info-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm sm:p-5"
+      className="safe-pad-x fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2 backdrop-blur-sm sm:p-3"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -76,12 +76,12 @@ export const ProjectInfoModal: React.FC<ProjectInfoModalProps> = ({
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={reducedMotion ? undefined : { opacity: 0, scale: 0.94 }}
         transition={{ duration: 0.18 }}
-        className="pixel-wood-panel w-full max-w-3xl p-2 sm:p-3"
+        className="pixel-wood-panel flex max-h-[calc(100dvh-1rem)] w-full max-w-3xl flex-col p-1.5 sm:max-h-[calc(100dvh-1.5rem)] sm:p-2"
       >
-        <div className="pixel-cream-sheet max-h-[85vh] overflow-y-auto p-3.5 sm:p-5">
+        <div className="pixel-cream-sheet min-h-0 flex-1 overflow-y-auto p-3 sm:p-5">
           {/* Header (no GitHub link/button) */}
-          <div className="flex flex-wrap items-start justify-between gap-2 border-b-2 border-[#cbbd99] pb-3">
-            <div>
+          <div className="flex items-start justify-between gap-2 border-b-2 border-[#cbbd99] pb-3">
+            <div className="min-w-0 flex-1">
               <span className="font-pixel text-[8px] text-[#166534]">
                 PROJECT DOSSIER ·{" "}
                 {compSource === "live" || metricsSource === "live"
@@ -90,7 +90,7 @@ export const ProjectInfoModal: React.FC<ProjectInfoModalProps> = ({
               </span>
               <h2
                 id="project-info-title"
-                className="mt-1 font-pixel text-xs sm:text-sm text-[#1f241c]"
+                className="mt-1 font-pixel text-[10px] sm:text-sm text-[#1f241c]"
               >
                 Cricket Score Predictor (Crease Master)
               </h2>
@@ -102,7 +102,7 @@ export const ProjectInfoModal: React.FC<ProjectInfoModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Close project details"
-              className="flex min-h-[34px] min-w-[34px] items-center justify-center border-2 border-[#574b35] bg-[#e6dcc0] px-2 font-pixel text-[10px] text-[#1f241c] hover:bg-[#d8cbb0] focus:outline-none focus:ring-2 focus:ring-emerald-700"
+              className="flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center border-2 border-[#574b35] bg-[#e6dcc0] px-2 font-pixel text-[10px] text-[#1f241c] hover:bg-[#d8cbb0] focus:outline-none focus:ring-2 focus:ring-emerald-700"
             >
               ×
             </button>
@@ -134,12 +134,12 @@ export const ProjectInfoModal: React.FC<ProjectInfoModalProps> = ({
               <table className="w-full min-w-[460px] font-mono text-xs">
                 <thead>
                   <tr className="border-b-2 border-[#cbbd99] text-[#4b4231]">
-                    <th className="py-1.5 pr-2 text-left">Model</th>
-                    <th className="py-1.5 pr-2 text-right">R²</th>
-                    <th className="py-1.5 pr-2 text-right">RMSE</th>
-                    <th className="py-1.5 pr-2 text-right">MAE</th>
-                    <th className="py-1.5 pr-2 text-right">±10 Runs</th>
-                    <th className="py-1.5 text-right">±20 Runs</th>
+                    <th className="whitespace-nowrap py-1.5 pr-2 text-left">Model</th>
+                    <th className="whitespace-nowrap py-1.5 pr-2 text-right">R²</th>
+                    <th className="whitespace-nowrap py-1.5 pr-2 text-right">RMSE</th>
+                    <th className="whitespace-nowrap py-1.5 pr-2 text-right">MAE</th>
+                    <th className="whitespace-nowrap py-1.5 pr-2 text-right">±10 Runs</th>
+                    <th className="whitespace-nowrap py-1.5 text-right">±20 Runs</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#e6dcc0] text-[#1f241c]">
@@ -172,7 +172,7 @@ export const ProjectInfoModal: React.FC<ProjectInfoModalProps> = ({
             </div>
 
             {/* Visual Horizontal Bar Charts for R², RMSE, and MAE */}
-            <div className="mt-3 grid gap-3 sm:grid-cols-3">
+            <div className="mt-3 grid gap-3 md:grid-cols-3">
               {/* R² */}
               <div className="border border-[#cbbd99] bg-[#f4edd8] p-2.5">
                 <div className="flex items-center justify-between">

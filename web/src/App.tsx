@@ -9,7 +9,6 @@ import {
   LstmExtras,
   MatchInput,
   ModelType,
-  PresetScenario,
   PredictResponse,
   getRandomRealisticInput,
   validateLstmExtras,
@@ -22,8 +21,10 @@ import {
   LbwEvaluation,
   MatchEventType,
   PlayEventOptions,
+  StadiumHotspotKind,
   StadiumScene3D,
   StadiumSceneHandle,
+  TutorialFocusTarget,
   UmpireDecisionBanner,
   WicketKind,
 } from "./voxel/StadiumScene3D";
@@ -32,29 +33,27 @@ import { GuessGameModal } from "./components/GuessGameModal";
 import { Hotbar } from "./components/Hotbar";
 import { ProjectInfoModal } from "./components/ProjectInfoModal";
 import { AnalyticsModal } from "./components/AnalyticsModal";
-import { LbwQuizModal } from "./components/LbwQuizModal";
+import { ThirdUmpireMode, UmpireModeType } from "./components/ThirdUmpireMode";
 import { RealCricketMode } from "./components/RealCricketMode";
 import { SrhVaultModal } from "./components/SrhVaultModal";
 import {
+  pauseBgMusic,
   playBatCrack,
   playCardFlip,
   playCrowdCheer,
   playWicketStumps,
+  resumeBgMusicAfterDelay,
   setAmbientCrowd,
   stopActiveEventSounds,
 } from "./utils/sound";
 
 function getInitialTheme(): boolean {
   if (typeof window === "undefined") return false;
-  const saved = window.localStorage.getItem("cm_theme_v4");
-  if (saved === "night") return true;
-  if (saved === "day") return false;
-  return false; // Bright Day default showcasing procedural voxel textures & shadows
+  return window.localStorage.getItem("cm_theme_v4") === "night";
 }
 
 function getInitialSound(): boolean {
-  if (typeof window === "undefined") return false;
-  return window.localStorage.getItem("cm_sound") === "on";
+  return true;
 }
 
 function getInitialReducedMotion(): boolean {
@@ -186,6 +185,61 @@ function resolveBowlingOutcome(bowling: BowlingActionType): BowlingOutcome {
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
+const TUTORIAL_STEPS: Array<{
+  focus: TutorialFocusTarget;
+  title: string;
+  line1: string;
+  line2: string;
+  cardClass: string;
+  arrow?: "left" | "down-center" | "down-right";
+}> = [
+  {
+    focus: "pitch",
+    title: "1. 3D MATCH SIMULATOR",
+    line1: "Click Simulator here and pick Batting or Bowling to trigger live 3D shots, deliveries, and wickets.",
+    line2: "Watch fielders, stands, and the scoreboard react in real time.",
+    cardClass: "left-4 top-28 sm:left-52 sm:top-16 lg:left-[16.5rem] lg:top-24",
+    arrow: "left",
+  },
+  {
+    focus: "scoreboard",
+    title: "2. PREDICT FINAL SCORE",
+    line1: "Adjust Runs, Wickets, Overs, and choose LSTM, RF, or LR in the bar below.",
+    line2: "Click Predict final score to project the total onto the 3D stadium scoreboard.",
+    cardClass: "top-28 left-4 sm:top-auto sm:bottom-24 sm:right-24 sm:left-auto lg:bottom-24 lg:right-40",
+    arrow: "down-center",
+  },
+  {
+    focus: "guess",
+    title: "3. GUESS THE SCORE",
+    line1: "Click Play Guess Game below to compete against the LSTM model on real IPL snapshots.",
+    line2: "Beat the model's accuracy to climb the Global Top 10 leaderboard.",
+    cardClass: "top-28 right-4 sm:top-auto sm:bottom-24 sm:right-3 lg:bottom-24 lg:right-4",
+    arrow: "down-right",
+  },
+  {
+    focus: "batsman",
+    title: "4. SUPER OVER (STRIKER)",
+    line1: "Hover or click the glowing Striker Batsman (or open Play Games) to play a 6-ball Super Over.",
+    line2: "Time your shots in real-time 3D and chase down a massive SRH-coded total!",
+    cardClass: "right-3 top-28 sm:right-4 sm:top-16 lg:right-6 lg:top-20",
+  },
+  {
+    focus: "umpire",
+    title: "5. ACT LIKE UMPIRE",
+    line1: "Hover or click any glowing Umpire to enter the Third Umpire box for 6 balls (3 LBW + 3 Run Out).",
+    line2: "Make your call in 10s and verify every decision with Hawk-Eye & Crease Zoom.",
+    cardClass: "left-3 top-28 sm:left-48 sm:top-16 lg:left-6 lg:top-44",
+  },
+  {
+    focus: "dugout",
+    title: "6. SRH DUGOUT VAULT",
+    line1: "Click the glowing SRH Dugout (or SRH Fan? at top-right) to explore 2024–2027 SRH stats & auction buys.",
+    line2: "Vote on iconic Sunrisers moments and see live global fan results!",
+    cardClass: "left-3 top-28 sm:top-auto sm:left-4 sm:bottom-24 lg:left-6 lg:bottom-24",
+  },
+];
+
 export default function App() {
   const sceneRef = useRef<StadiumSceneHandle | null>(null);
   const audioTimerRef = useRef<number | null>(null);
@@ -209,14 +263,13 @@ export default function App() {
   const inputRef = useRef<MatchInput>(input);
   inputRef.current = input;
   const [isSampleMatch, setIsSampleMatch] = useState(true);
-  const [activePresetId, setActivePresetId] = useState<string | null>(null);
 
   const [isNight, setIsNight] = useState<boolean>(getInitialTheme);
   const [enteredStadium, setEnteredStadium] = useState<boolean>(false);
   const [isOrbiting, setIsOrbiting] = useState<boolean>(false);
   const [autoPlay, setAutoPlay] = useState<boolean>(false);
   const [simulateOpen, setSimulateOpen] = useState<boolean>(false);
-  const [simulateTab, setSimulateTab] = useState<"batting" | "bowling">("batting");
+  const [simulateTab, setSimulateTab] = useState<"batting" | "bowling" | null>(null);
   const [soundOn, setSoundOn] = useState<boolean>(getInitialSound);
   const [reducedMotion] = useState<boolean>(getInitialReducedMotion);
   const [playerName, setPlayerName] = useState<string>(() => {
@@ -231,18 +284,8 @@ export default function App() {
   const [apiStatus, setApiStatus] = useState<"warming" | "ready" | "error">("warming");
   const [predictState, setPredictState] = useState<
     "idle" | "warming" | "loading" | "success" | "error"
-  >("success");
-  const [prediction, setPrediction] = useState<PredictResponse | null>({
-    predicted: 132,
-    min_score: 128,
-    max_score: 136,
-    crr: 11.55,
-    crr_projection: 231,
-    remaining_overs: 4.3,
-    remaining_runs: 0,
-    balls_left: 26,
-    runs_per_remaining_over: 0,
-  });
+  >("idle");
+  const [prediction, setPrediction] = useState<PredictResponse | null>(null);
   const [predictionSource, setPredictionSource] = useState<"saved-example" | "live-api" | null>(
     null
   );
@@ -250,11 +293,89 @@ export default function App() {
   const [resultExpanded, setResultExpanded] = useState<boolean>(false);
   const [infoOpen, setInfoOpen] = useState<boolean>(false);
   const [analyticsOpen, setAnalyticsOpen] = useState<boolean>(false);
-  const [lbwQuizOpen, setLbwQuizOpen] = useState<boolean>(false);
+  const [umpireOpen, setUmpireOpen] = useState<boolean>(false);
+  const [umpireInitialMode, setUmpireInitialMode] = useState<UmpireModeType>("combined");
   const [realCricketOpen, setRealCricketOpen] = useState<boolean>(false);
+  const [gamesMenuOpen, setGamesMenuOpen] = useState<boolean>(false);
+  const [tutorialStep, setTutorialStep] = useState<number | null>(null);
+  const [isMobilePortrait, setIsMobilePortrait] = useState<boolean>(false);
+  const [portraitDismissed, setPortraitDismissed] = useState<boolean>(false);
+
+  useEffect(() => {
+    const checkOrientation = () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const coarse = window.matchMedia?.("(pointer: coarse)").matches ?? false;
+      setIsMobilePortrait((coarse || w < 768) && h > w);
+    };
+    checkOrientation();
+    window.addEventListener("resize", checkOrientation);
+    window.addEventListener("orientationchange", checkOrientation);
+    return () => {
+      window.removeEventListener("resize", checkOrientation);
+      window.removeEventListener("orientationchange", checkOrientation);
+    };
+  }, []);
+
+  const tryEnterLandscape = useCallback(async () => {
+    try {
+      const el = document.documentElement as HTMLElement & {
+        webkitRequestFullscreen?: () => Promise<void>;
+      };
+      if (!document.fullscreenElement) {
+        if (el.requestFullscreen) await el.requestFullscreen();
+        else if (el.webkitRequestFullscreen) await el.webkitRequestFullscreen();
+      }
+      const ori = screen.orientation as ScreenOrientation & {
+        lock?: (type: string) => Promise<void>;
+      };
+      if (ori?.lock) {
+        await ori.lock("landscape");
+      }
+    } catch {
+      // iOS Safari & some in-app browsers block orientation.lock; user can rotate device physically
+    } finally {
+      setPortraitDismissed(true);
+    }
+  }, []);
   const [srhVaultOpen, setSrhVaultOpen] = useState<boolean>(false);
   const [dugoutHovered, setDugoutHovered] = useState<boolean>(false);
   const [dugoutScreenPos, setDugoutScreenPos] = useState<{ x: number; y: number } | null>(null);
+  const [charHotspot, setCharHotspot] = useState<{
+    kind: StadiumHotspotKind;
+    x: number;
+    y: number;
+  } | null>(null);
+  const hotspotPopupHoveredRef = useRef<boolean>(false);
+  const hotspotHideTimerRef = useRef<number | null>(null);
+
+  const handleHotspotChange = useCallback(
+    (next: { kind: StadiumHotspotKind; x: number; y: number } | null) => {
+      if (hotspotHideTimerRef.current !== null) {
+        window.clearTimeout(hotspotHideTimerRef.current);
+        hotspotHideTimerRef.current = null;
+      }
+      if (next) {
+        setCharHotspot(next);
+      } else {
+        hotspotHideTimerRef.current = window.setTimeout(() => {
+          if (!hotspotPopupHoveredRef.current) setCharHotspot(null);
+        }, 180);
+      }
+    },
+    []
+  );
+
+  const handleHotspotLaunch = useCallback((kind: StadiumHotspotKind) => {
+    setCharHotspot(null);
+    hotspotPopupHoveredRef.current = false;
+    if (kind === "batsman") {
+      setRealCricketOpen(true);
+    } else {
+      setUmpireInitialMode("combined");
+      setUmpireOpen(true);
+    }
+  }, []);
 
   const [metrics, setMetrics] = useState<AllMetricsResponse>(FALLBACK_METRICS);
   const [metricsSource, setMetricsSource] = useState<"live" | "saved">("saved");
@@ -350,6 +471,27 @@ export default function App() {
     }, 2500);
   }, []);
 
+  // Record anonymous site visit once on mount for admin visitor analytics
+  useEffect(() => {
+    try {
+      let vid = window.localStorage.getItem("cm_visitor_id");
+      if (!vid) {
+        vid = `v_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+        window.localStorage.setItem("cm_visitor_id", vid);
+      }
+      const apiUrl =
+        (import.meta as unknown as { env?: { VITE_API_URL?: string } }).env?.VITE_API_URL ||
+        "http://127.0.0.1:8002";
+      void fetch(`${apiUrl}/analytics/visit`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ visitor_id: vid }),
+      }).catch(() => {});
+    } catch {
+      // ignore
+    }
+  }, []);
+
   // Sync live score to 3D Voxel Stadium Scoreboard
   useEffect(() => {
     sceneRef.current?.updateScore({
@@ -370,16 +512,56 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [reviewWindowSec, reviewActive]);
 
+  const startTutorial = useCallback(() => {
+    setEnteredStadium(true);
+    setTutorialStep(0);
+    sceneRef.current?.setTutorialFocus(TUTORIAL_STEPS[0].focus);
+  }, []);
+
+  const goTutorialStep = useCallback((nextIdx: number) => {
+    const clamped = Math.max(0, Math.min(TUTORIAL_STEPS.length - 1, nextIdx));
+    setTutorialStep(clamped);
+    sceneRef.current?.setTutorialFocus(TUTORIAL_STEPS[clamped].focus);
+  }, []);
+
+  const endTutorial = useCallback(() => {
+    setTutorialStep(null);
+    sceneRef.current?.setTutorialFocus(null);
+  }, []);
+
+  useEffect(() => {
+    if (tutorialStep === null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") endTutorial();
+      else if (e.key === "ArrowRight") {
+        if (tutorialStep < TUTORIAL_STEPS.length - 1) goTutorialStep(tutorialStep + 1);
+        else endTutorial();
+      } else if (e.key === "ArrowLeft" && tutorialStep > 0) {
+        goTutorialStep(tutorialStep - 1);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [tutorialStep, endTutorial, goTutorialStep]);
+
+  const onHomeStadium =
+    !infoOpen &&
+    !analyticsOpen &&
+    !guessGameOpen &&
+    !umpireOpen &&
+    !realCricketOpen &&
+    !gamesMenuOpen &&
+    !srhVaultOpen;
+
   useEffect(() => {
     try {
       window.localStorage.setItem("cm_theme_v4", isNight ? "night" : "day");
-      window.localStorage.setItem("cm_sound", soundOn ? "on" : "off");
     } catch {
       // ignore
     }
-    setAmbientCrowd(soundOn);
+    setAmbientCrowd(soundOn && onHomeStadium);
     return () => setAmbientCrowd(false);
-  }, [isNight, soundOn]);
+  }, [isNight, soundOn, onHomeStadium]);
 
   // Silent /health wake-up ping & /metrics fetch on mount
   useEffect(() => {
@@ -481,6 +663,7 @@ export default function App() {
       pendingLbwOnlyRef.current = isExplicitLbw;
 
       if (ev !== "discuss") {
+        pauseBgMusic();
         clearScoreboardBanner();
         stopActiveEventSounds();
         clearReviewState();
@@ -625,7 +808,8 @@ export default function App() {
       pendingReviewBallRef.current = null;
       setReviewWindowSec(15);
     }
-  }, []);
+    resumeBgMusicAfterDelay(soundOn && onHomeStadium, 2000);
+  }, [soundOn, onHomeStadium]);
 
   const handleLbwResult = useCallback(
     (res: LbwEvaluation) => {
@@ -782,39 +966,6 @@ export default function App() {
   const handleInputChange = (next: MatchInput) => {
     setInput(next);
     setIsSampleMatch(false);
-    setActivePresetId(null);
-  };
-
-  const handleSelectPreset = (preset: PresetScenario) => {
-    clearScoreboardBanner();
-    stopActiveEventSounds();
-    clearReviewState();
-    setInput(preset.input);
-    setLstmExtras((prev) => ({
-      ...prev,
-      runs_last_5: Math.min(45, preset.input.runs),
-      wickets_last_5: Math.min(2, preset.input.wickets),
-    }));
-    setIsSampleMatch(false);
-    setActivePresetId(preset.id);
-    setErrorMessage(null);
-
-    setPrediction(preset.savedIplResult);
-    setPredictionSource("saved-example");
-    setPredictState("success");
-    setResultExpanded(true);
-
-    if (preset.mood === "collapse") {
-      sceneRef.current?.playEvent("wicket");
-    } else if (preset.mood === "explosive") {
-      const deliveryMs = sceneRef.current?.playEvent("6") ?? 1500;
-      scheduleAudio(() => playCrowdCheer(soundOn, "6"), deliveryMs);
-    } else if (preset.mood === "boundary") {
-      const deliveryMs = sceneRef.current?.playEvent("4") ?? 1500;
-      scheduleAudio(() => playCrowdCheer(soundOn, "4"), deliveryMs);
-    } else {
-      sceneRef.current?.playEvent("bowl");
-    }
   };
 
   const handleRandomize = () => {
@@ -827,28 +978,6 @@ export default function App() {
       wickets_last_5: Math.min(fresh.wickets, 2),
     }));
     setIsSampleMatch(false);
-    setActivePresetId(null);
-    setPrediction(null);
-    setPredictionSource(null);
-    setPredictState("idle");
-    setErrorMessage(null);
-    setResultExpanded(false);
-  };
-
-  const handleReset = () => {
-    setAutoPlay(false);
-    clearScoreboardBanner();
-    stopActiveEventSounds();
-    clearReviewState();
-    setLastBallContext(null);
-    setInput(initialSample);
-    setLstmExtras((prev) => ({
-      ...prev,
-      runs_last_5: Math.min(48, initialSample.runs),
-      wickets_last_5: Math.min(1, initialSample.wickets),
-    }));
-    setIsSampleMatch(true);
-    setActivePresetId(null);
     setPrediction(null);
     setPredictionSource(null);
     setPredictState("idle");
@@ -925,7 +1054,7 @@ export default function App() {
   }, []);
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-[#060b1a] select-none">
+    <div className="relative h-[100dvh] w-full overflow-hidden bg-[#060b1a] select-none">
       {/* 3D VOXEL MINECRAFT STADIUM SCENE */}
       <StadiumScene3D
         ref={sceneRef}
@@ -944,6 +1073,8 @@ export default function App() {
         onDugoutHover={setDugoutHovered}
         onDugoutScreenPos={setDugoutScreenPos}
         onDugoutClick={() => setSrhVaultOpen(true)}
+        onHotspotChange={handleHotspotChange}
+        onHotspotClick={handleHotspotLaunch}
       />
 
       {/* SRH DUGOUT HOVER TOOLTIP (Projected just below the SRH dugout, Minecraft Wooden-Cream + SRH Orange) */}
@@ -953,7 +1084,7 @@ export default function App() {
           const vh = typeof window !== "undefined" ? window.innerHeight : 720;
           const halfW = Math.min(190, Math.max(120, vw / 2 - 12));
           const clampedX = Math.max(halfW, Math.min(vw - halfW, dugoutScreenPos.x));
-          const clampedY = Math.max(16, Math.min(vh - 92, dugoutScreenPos.y + 10));
+          const clampedY = Math.max(64, Math.min(vh - 96, dugoutScreenPos.y + 10));
           return (
             <motion.div
               key="srh-dugout-tooltip"
@@ -962,7 +1093,11 @@ export default function App() {
               exit={{ opacity: 0, scale: 0.92 }}
               transition={{ duration: reducedMotion ? 0 : 0.16 }}
               style={{ left: `${clampedX}px`, top: `${clampedY}px` }}
-              className="pointer-events-none fixed z-40 w-max max-w-[calc(100vw-24px)] -translate-x-1/2 border-4 border-[#5b3d1e] bg-[#f4edd8]/95 px-4 py-2.5 text-center shadow-[0_14px_40px_rgba(0,0,0,0.65)]"
+              onClick={() => {
+                setDugoutHovered(false);
+                setSrhVaultOpen(true);
+              }}
+              className="pointer-events-auto fixed z-40 w-max max-w-[calc(100vw-24px)] -translate-x-1/2 cursor-pointer border-4 border-[#5b3d1e] bg-[#f4edd8]/95 px-4 py-2.5 text-center shadow-[0_14px_40px_rgba(0,0,0,0.65)] hover:bg-[#fffdf5]"
             >
               <p className="font-pixel text-[10px] text-[#c2410c] sm:text-xs">
                 ★ SRH DUGOUT
@@ -975,6 +1110,64 @@ export default function App() {
         })()}
       </AnimatePresence>
 
+      {/* 3D CHARACTER HOVER POP-UP (Above head with cute arrow, never cutting body in half) */}
+      <AnimatePresence>
+        {charHotspot && !srhVaultOpen && !umpireOpen && !realCricketOpen && (() => {
+          const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
+          const vh = typeof window !== "undefined" ? window.innerHeight : 720;
+          const halfW = 92;
+          const clampedX = Math.max(halfW, Math.min(vw - halfW, charHotspot.x));
+          const clampedY = Math.max(104, Math.min(vh - 30, charHotspot.y - 6));
+          const isBatsman = charHotspot.kind === "batsman";
+          const title = isBatsman ? "★ STRIKER" : "★ UMPIRE";
+          const btnLabel = isBatsman ? "Play Super Over →" : "Act Like Umpire →";
+          return (
+            <div
+              key={`hotspot-${charHotspot.kind}`}
+              style={{ left: `${clampedX}px`, top: `${clampedY}px` }}
+              className="pointer-events-auto fixed z-40 -translate-x-1/2 -translate-y-full"
+              onMouseEnter={() => {
+                hotspotPopupHoveredRef.current = true;
+                if (hotspotHideTimerRef.current !== null) {
+                  window.clearTimeout(hotspotHideTimerRef.current);
+                  hotspotHideTimerRef.current = null;
+                }
+              }}
+              onMouseLeave={() => {
+                hotspotPopupHoveredRef.current = false;
+                setCharHotspot(null);
+              }}
+            >
+              <motion.div
+                initial={reducedMotion ? false : { opacity: 0, y: 4, scale: 0.94 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 4, scale: 0.94 }}
+                transition={{ duration: reducedMotion ? 0 : 0.14 }}
+                className="relative border-[3px] border-[#5b3d1e] bg-[#f4edd8]/95 px-2 py-1 text-center shadow-[0_8px_20px_rgba(0,0,0,0.55)]"
+              >
+                <p className="font-pixel text-[6.5px] text-[#c2410c]">{title}</p>
+                <button
+                  type="button"
+                  onClick={() => handleHotspotLaunch(charHotspot.kind)}
+                  className="mt-1 w-full whitespace-nowrap border-2 border-[#5b3d1e] bg-[#f26522] px-2 py-0.5 font-pixel text-[7px] text-white shadow-[0_2px_0_#3e2412] hover:bg-[#ff7433]"
+                >
+                  {btnLabel}
+                </button>
+                {/* Cute downward pointer arrow */}
+                <span
+                  aria-hidden="true"
+                  className="absolute -bottom-[9px] left-1/2 h-0 w-0 -translate-x-1/2 border-l-[7px] border-r-[7px] border-t-[8px] border-l-transparent border-r-transparent border-t-[#5b3d1e]"
+                />
+                <span
+                  aria-hidden="true"
+                  className="absolute -bottom-[5px] left-1/2 h-0 w-0 -translate-x-1/2 border-l-[5px] border-r-[5px] border-t-[6px] border-l-transparent border-r-transparent border-t-[#f4edd8]"
+                />
+              </motion.div>
+            </div>
+          );
+        })()}
+      </AnimatePresence>
+
       {/* AERIAL 360 INTRO OVERLAY (no buttons; disappears when user zooms down into stadium) */}
       <AnimatePresence>
         {!enteredStadium && (
@@ -983,7 +1176,7 @@ export default function App() {
             initial={reducedMotion ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={reducedMotion ? { opacity: 0 } : { opacity: 0, transition: { duration: 0.4 } }}
-            className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-between px-4 py-7 sm:py-10"
+            className="safe-pad-top safe-pad-x safe-pad-bottom pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-between px-4 py-6 sm:py-10"
           >
             {/* Top animated title + ML statement */}
             <motion.div
@@ -1004,43 +1197,53 @@ export default function App() {
                 transition={{ delay: 0.18, duration: 0.45 }}
                 className="mt-2.5 max-w-full break-words border border-[#6b4423] bg-[#0e1410]/80 px-3 py-1 font-pixel text-[8px] leading-relaxed tracking-wide text-[#f4edd8] shadow-lg backdrop-blur-sm sm:text-[10px]"
               >
-                ML CRICKET SCORE PREDICTOR · PREDICT FINAL SCORE
+                ML SCORE PREDICTOR · 3D SIMULATOR · PLAY GAMES
               </motion.p>
             </motion.div>
 
-            {/* Bottom 360 roam & zoom instruction */}
-            <motion.div
-              initial={reducedMotion ? false : { opacity: 0, y: 20 }}
-              animate={
-                reducedMotion
-                  ? { opacity: 1, y: 0 }
-                  : { opacity: 1, y: [0, -5, 0] }
-              }
-              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 24 }}
-              transition={
-                reducedMotion
-                  ? { duration: 0.3 }
-                  : {
-                      opacity: { duration: 0.5, delay: 0.25 },
-                      y: { duration: 2.4, repeat: Infinity, ease: "easeInOut" },
-                    }
-              }
-              className="max-w-[calc(100vw-2rem)] border-2 border-[#eab308]/85 bg-[#0e1410]/85 px-3.5 py-2 text-center shadow-xl backdrop-blur-md sm:px-5 sm:py-2.5"
-            >
-              <p className="font-pixel text-[8px] text-yellow-300 sm:text-[10px]">
-                ↻ CLICK &amp; DRAG TO ROAM 360°
-              </p>
-              <p className="mt-1 text-[10px] font-medium text-[#f4edd8]/90 sm:text-xs">
-                Scroll or pinch down into the stadium to start predicting
-              </p>
-            </motion.div>
+            {/* Bottom 360 roam & zoom instruction + Tutorial Tour button */}
+            <div className="flex flex-col items-center gap-2">
+              <motion.div
+                initial={reducedMotion ? false : { opacity: 0, y: 20 }}
+                animate={
+                  reducedMotion
+                    ? { opacity: 1, y: 0 }
+                    : { opacity: 1, y: [0, -5, 0] }
+                }
+                exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 24 }}
+                transition={
+                  reducedMotion
+                    ? { duration: 0.3 }
+                    : {
+                        opacity: { duration: 0.5, delay: 0.25 },
+                        y: { duration: 2.4, repeat: Infinity, ease: "easeInOut" },
+                      }
+                }
+                className="max-w-[calc(100vw-2rem)] border-2 border-[#eab308]/85 bg-[#0e1410]/85 px-3.5 py-2 text-center shadow-xl backdrop-blur-md sm:px-5 sm:py-2.5"
+              >
+                <p className="font-pixel text-[8px] text-yellow-300 sm:text-[10px]">
+                  ↻ CLICK &amp; DRAG TO ROAM 360°
+                </p>
+                <p className="mt-1 text-[10px] font-medium text-[#f4edd8]/90 sm:text-xs">
+                  Scroll or pinch down into the stadium to start
+                </p>
+              </motion.div>
+
+              <button
+                type="button"
+                onClick={startTutorial}
+                className="pointer-events-auto border-2 border-[#facc15] bg-[#f26522] px-4 py-1.5 font-pixel text-[8px] text-white shadow-[0_3px_0_#3e2412] transition-transform hover:bg-[#ff7433] active:translate-y-0.5 sm:text-[9px]"
+              >
+                ▶ Tutorial Tour
+              </button>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
 
       {/* SLIM FLOATING TOP BAR (hidden during intro & SRH Vault; slides UP smoothly while orbiting) */}
       {enteredStadium && !srhVaultOpen && (
-      <header className="pointer-events-none absolute inset-x-0 top-0 z-30 px-2.5 pt-2 sm:px-4 sm:pt-2.5">
+      <header className="safe-pad-top safe-pad-x pointer-events-none absolute inset-x-0 top-0 z-30 px-2.5 pt-2 sm:px-4 sm:pt-2.5">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
           <motion.div
             initial={reducedMotion ? false : { y: -40, opacity: 0 }}
@@ -1053,48 +1256,10 @@ export default function App() {
               isOrbiting ? "pointer-events-none" : "pointer-events-auto"
             }`}
           >
-            <div className="flex items-center gap-1.5 border-2 border-[#6b4423] bg-[#0e1410]/85 px-2 py-1 backdrop-blur-md">
-              <img src="/favicon.svg" alt="" className="pixelated h-4 w-4 sm:h-5 sm:w-5" />
-              <span className="font-pixel text-[8px] sm:text-[10px] text-[#f4edd8]">
+            <div className="flex items-center gap-1.5 border-2 border-[#6b4423] bg-[#0e1410]/85 px-1.5 py-0.5 backdrop-blur-md lg:px-2 lg:py-1">
+              <img src="/favicon.svg" alt="" className="pixelated h-3.5 w-3.5 lg:h-5 lg:w-5" />
+              <span className="font-pixel text-[6.5px] text-[#f4edd8] lg:text-[10px]">
                 CREASE MASTER 3D
-              </span>
-            </div>
-
-            <div className="inline-flex min-h-[28px] items-center border-2 border-[#eab308] bg-[#2a2210]/90 px-2 py-0.5 font-pixel text-[8px] text-yellow-300">
-              IPL T20
-            </div>
-          </motion.div>
-
-          {/* Center Status Badge */}
-          <motion.div
-            initial={reducedMotion ? false : { y: -40, opacity: 0 }}
-            animate={{
-              y: isOrbiting ? -70 : 0,
-              opacity: isOrbiting ? 0 : 1,
-            }}
-            transition={{ duration: reducedMotion ? 0 : 0.3, ease: [0.22, 1, 0.36, 1] }}
-            className={`hidden md:flex ${isOrbiting ? "pointer-events-none" : "pointer-events-auto"}`}
-          >
-            <div
-              role="status"
-              aria-live="polite"
-              className="inline-flex min-h-[28px] items-center gap-1.5 border-2 border-[#5c3d22] bg-[#0e1410]/85 px-2.5 py-0.5 text-[10px] font-semibold text-[#f4edd8] backdrop-blur-md"
-            >
-              <span
-                className={`h-2 w-2 ${
-                  apiStatus === "ready"
-                    ? "bg-emerald-400"
-                    : apiStatus === "warming"
-                    ? `bg-amber-300 ${reducedMotion ? "" : "animate-ping"}`
-                    : "bg-red-400"
-                }`}
-              />
-              <span>
-                {apiStatus === "ready"
-                  ? "Ready"
-                  : apiStatus === "warming"
-                  ? "Warming up the stadium..."
-                  : "Offline"}
               </span>
             </div>
           </motion.div>
@@ -1107,7 +1272,7 @@ export default function App() {
               opacity: isOrbiting ? 0 : 1,
             }}
             transition={{ duration: reducedMotion ? 0 : 0.3, ease: [0.22, 1, 0.36, 1] }}
-            className={`flex flex-wrap items-center justify-end gap-1 ${
+            className={`flex flex-wrap items-center justify-end gap-1 lg:gap-1.5 ${
               isOrbiting ? "pointer-events-none" : "pointer-events-auto"
             }`}
           >
@@ -1115,72 +1280,73 @@ export default function App() {
               type="button"
               onClick={() => sceneRef.current?.resetCamera()}
               title="Return camera to default Pitch View"
-              className="flex h-8 items-center justify-center border-2 border-[#4ade80]/80 bg-[#0e1410]/85 px-2 font-pixel text-[7px] text-emerald-300 backdrop-blur-md hover:bg-[#1a221c] focus:outline-none focus:ring-2 focus:ring-yellow-400"
+              className="flex h-6 items-center justify-center border-2 border-[#4ade80]/80 bg-[#0e1410]/90 px-1.5 font-pixel text-[6px] text-emerald-300 shadow-[0_2px_0_#052e16] backdrop-blur-md hover:bg-[#1a221c] focus:outline-none focus:ring-2 focus:ring-yellow-400 lg:h-8 lg:px-2.5 lg:text-[7px]"
             >
               Pitch View
             </button>
             <button
               type="button"
-              onClick={() => setLbwQuizOpen(true)}
-              title="LBW Umpire Quiz (Fast & Spin)"
-              className="flex h-8 items-center justify-center border-2 border-amber-400/80 bg-[#0e1410]/85 px-2 font-pixel text-[7px] text-amber-300 backdrop-blur-md hover:bg-[#1a221c] focus:outline-none focus:ring-2 focus:ring-yellow-400"
+              onClick={() => setGamesMenuOpen(true)}
+              title="Play Games: Guess the Score, Super Over & Act Like Umpire"
+              className="flex h-6 items-center justify-center border-2 border-[#facc15] bg-[#f26522] px-2 font-pixel text-[6px] text-white shadow-[0_2px_0_#3e2412] hover:bg-[#ff7433] focus:outline-none focus:ring-2 focus:ring-yellow-400 lg:h-8 lg:px-3 lg:text-[7.5px]"
             >
-              LBW
+              Play Games
             </button>
             <button
               type="button"
-              onClick={() => setRealCricketOpen(true)}
-              title="Play Real Cricket (Batting Mode)"
-              className="flex h-8 items-center justify-center border-2 border-orange-500 bg-orange-950/90 px-2 font-pixel text-[7px] text-orange-200 backdrop-blur-md hover:bg-orange-900 focus:outline-none focus:ring-2 focus:ring-yellow-400"
+              onClick={() => sceneRef.current?.focusDugout()}
+              title="Focus camera on the SRH Dugout"
+              className={`flex h-6 items-center justify-center border-2 border-orange-400 bg-orange-950/90 px-1.5 font-pixel text-[6px] text-orange-200 shadow-[0_2px_0_#431407] backdrop-blur-md hover:bg-orange-900 focus:outline-none focus:ring-2 focus:ring-orange-400 lg:h-8 lg:px-2.5 lg:text-[7px] ${
+                tutorialStep === 5 ? "ring-2 ring-yellow-300 animate-pulse" : ""
+              }`}
             >
-              Play
+              SRH Fan?
             </button>
-              <button
-                type="button"
-                onClick={() => setIsNight((v) => !v)}
-                title={isNight ? "Switch to Day" : "Switch to Night"}
-                aria-label={isNight ? "Switch to Day" : "Switch to Night"}
-                className="flex h-8 w-8 shrink-0 items-center justify-center border-2 border-[#5c3d22] bg-[#0e1410]/85 text-xs text-yellow-200 backdrop-blur-md hover:bg-[#1a221c] focus:outline-none focus:ring-2 focus:ring-yellow-400"
-              >
-                {isNight ? "☀" : "☾"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setSoundOn((v) => !v)}
-                title={soundOn ? "Mute Stadium Audio" : "Enable Stadium Audio (3-level crowd)"}
-                aria-label={soundOn ? "Mute Stadium Audio" : "Enable Stadium Audio"}
-                aria-pressed={soundOn}
-                className="flex h-8 w-8 shrink-0 items-center justify-center border-2 border-[#5c3d22] bg-[#0e1410]/85 text-xs text-emerald-200 backdrop-blur-md hover:bg-[#1a221c] focus:outline-none focus:ring-2 focus:ring-yellow-400"
-              >
-                {soundOn ? "♪" : "✕"}
-              </button>
-              <button
-                type="button"
-                onClick={handleRandomize}
-                title="Randomize match state"
-                aria-label="Randomize match state"
-                className="flex h-8 w-8 shrink-0 items-center justify-center border-2 border-[#5c3d22] bg-[#0e1410]/85 text-xs text-slate-200 backdrop-blur-md hover:bg-[#1a221c] focus:outline-none focus:ring-2 focus:ring-yellow-400"
-              >
-                🎲
-              </button>
-              <button
-                type="button"
-                onClick={handleReset}
-                title="Reset to sample match"
-                aria-label="Reset to sample match"
-                className="flex h-8 w-8 shrink-0 items-center justify-center border-2 border-[#5c3d22] bg-[#0e1410]/85 text-xs text-slate-200 backdrop-blur-md hover:bg-[#1a221c] focus:outline-none focus:ring-2 focus:ring-yellow-400"
-              >
-                ↺
-              </button>
-              <button
-                type="button"
-                onClick={() => setInfoOpen(true)}
-                title="Project info"
-                aria-label="Open project info"
-                className="flex h-8 w-8 shrink-0 items-center justify-center border-2 border-[#eab308] bg-[#0e1410]/90 font-pixel text-[9px] text-yellow-300 backdrop-blur-md hover:bg-[#1a221c] focus:outline-none focus:ring-2 focus:ring-yellow-400"
-              >
-                i
-              </button>
+            <button
+              type="button"
+              onClick={() => setIsNight((v) => !v)}
+              title={isNight ? "Switch to Day" : "Switch to Night"}
+              aria-label={isNight ? "Switch to Day" : "Switch to Night"}
+              className="flex h-6 w-6 shrink-0 items-center justify-center border-2 border-[#6b4423] bg-[#0e1410]/90 text-[10px] text-yellow-200 shadow-[0_2px_0_#140c06] backdrop-blur-md hover:bg-[#1a221c] focus:outline-none focus:ring-2 focus:ring-yellow-400 lg:h-8 lg:w-8 lg:text-xs"
+            >
+              {isNight ? "☀" : "☾"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSoundOn((v) => !v)}
+              title={soundOn ? "Mute Stadium Audio" : "Enable Stadium Audio"}
+              aria-label={soundOn ? "Mute Stadium Audio" : "Enable Stadium Audio"}
+              aria-pressed={soundOn}
+              className="relative flex h-6 w-6 shrink-0 items-center justify-center border-2 border-[#6b4423] bg-[#0e1410]/90 text-xs text-emerald-200 shadow-[0_2px_0_#140c06] backdrop-blur-md hover:bg-[#1a221c] focus:outline-none focus:ring-2 focus:ring-yellow-400 lg:h-8 lg:w-8 lg:text-sm"
+            >
+              <span className={soundOn ? "text-emerald-300" : "text-slate-400"}>♪</span>
+              {!soundOn && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 flex items-center justify-center font-mono text-[11px] font-black text-red-400 lg:text-[13px]"
+                >
+                  ✕
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={handleRandomize}
+              title="Randomize match state"
+              aria-label="Randomize match state"
+              className="flex h-6 w-6 shrink-0 items-center justify-center border-2 border-[#6b4423] bg-[#0e1410]/90 text-[10px] text-slate-200 shadow-[0_2px_0_#140c06] backdrop-blur-md hover:bg-[#1a221c] focus:outline-none focus:ring-2 focus:ring-yellow-400 lg:h-8 lg:w-8 lg:text-xs"
+            >
+              🎲
+            </button>
+            <button
+              type="button"
+              onClick={() => setInfoOpen(true)}
+              title="Project info"
+              aria-label="Open project info"
+              className="flex h-6 w-6 shrink-0 items-center justify-center border-2 border-[#eab308] bg-[#0e1410]/90 font-pixel text-[7.5px] text-yellow-300 shadow-[0_2px_0_#140c06] backdrop-blur-md hover:bg-[#1a221c] focus:outline-none focus:ring-2 focus:ring-yellow-400 lg:h-8 lg:w-8 lg:text-[9px]"
+            >
+              i
+            </button>
           </motion.div>
         </div>
 
@@ -1192,13 +1358,7 @@ export default function App() {
           transition={{ duration: reducedMotion ? 0 : 0.3, ease: [0.22, 1, 0.36, 1] }}
           className="mx-auto mt-1 flex max-w-7xl items-center justify-between gap-2"
         >
-          {isSampleMatch ? (
-            <span className="border border-[#5c3d22] bg-[#0e1410]/80 px-2 py-0.5 text-[10px] text-[#f4edd8] backdrop-blur-sm">
-              3D Voxel Stadium · Click &amp; drag anywhere to orbit
-            </span>
-          ) : (
-            <span />
-          )}
+          {isSampleMatch ? <span /> : <span />}
           <div className="pointer-events-auto flex md:hidden">
             <span className="border border-[#5c3d22] bg-[#0e1410]/85 px-1.5 py-0.5 text-[9px] font-semibold text-[#f4edd8]">
               {apiStatus === "ready" ? "Ready" : apiStatus === "warming" ? "Warming..." : "Offline"}
@@ -1217,50 +1377,53 @@ export default function App() {
           opacity: isOrbiting ? 0 : 1,
         }}
         transition={{ duration: reducedMotion ? 0 : 0.3, ease: [0.22, 1, 0.36, 1] }}
-        className={`absolute left-2.5 top-32 z-40 w-56 max-w-[calc(100vw-1.25rem)] sm:left-4 sm:top-28 sm:w-60 ${
+        className={`absolute left-[max(0.625rem,env(safe-area-inset-left))] top-[5.5rem] z-40 w-40 max-w-[calc(100vw-1.25rem)] sm:left-4 sm:top-[3.75rem] sm:w-44 lg:top-20 lg:w-60 ${
           isOrbiting ? "pointer-events-none" : ""
         }`}
       >
         <button
           type="button"
-          onClick={() => setSimulateOpen((o) => !o)}
-          className="flex w-full items-center justify-between border-2 border-[#5c3d22] bg-[#0e1410]/90 px-2.5 py-1.5 font-pixel text-[8px] text-yellow-300 shadow-md backdrop-blur-md hover:bg-[#1a221c]"
+          onClick={() =>
+            setSimulateOpen((o) => {
+              if (o) setSimulateTab(null);
+              return !o;
+            })
+          }
+          className={`flex w-full items-center justify-between border-2 border-[#5c3d22] bg-[#0e1410]/90 px-2 py-1.5 font-pixel text-[6.5px] text-yellow-300 shadow-md backdrop-blur-md hover:bg-[#1a221c] lg:px-2.5 lg:py-1.5 lg:text-[8px] ${
+            tutorialStep === 0 ? "ring-2 ring-yellow-300 animate-pulse" : ""
+          }`}
         >
-          <span>Simulate</span>
+          <span>Simulator</span>
           <span>{simulateOpen ? "▲" : "▼"}</span>
         </button>
+        <div className="mt-1 flex max-h-[calc(100dvh-16.5rem)] flex-col gap-1.5 overflow-y-auto sm:max-h-[calc(100dvh-10.5rem)] lg:max-h-[calc(100dvh-13rem)]">
         {simulateOpen && (
-          <div className="mt-1 flex max-h-[calc(100vh-14.5rem)] flex-col gap-2 overflow-y-auto border-2 border-[#5c3d22] bg-[#0e1410]/95 p-2 shadow-xl backdrop-blur-md">
-            {/* Two clear tabs: Batting Actions & Bowling Actions */}
-            <div className="grid grid-cols-2 gap-1 border-b border-[#3a423c] pb-1.5">
-              <button
-                type="button"
-                onClick={() => setSimulateTab("batting")}
-                aria-pressed={simulateTab === "batting"}
-                className={`border px-1.5 py-1 font-pixel text-[7px] transition-colors ${
-                  simulateTab === "batting"
-                    ? "border-[#eab308] bg-[#2a2210] text-yellow-300"
-                    : "border-[#4b554e] bg-[#161c17] text-slate-300 hover:bg-[#222b24]"
-                }`}
-              >
-                Batting
-              </button>
-              <button
-                type="button"
-                onClick={() => setSimulateTab("bowling")}
-                aria-pressed={simulateTab === "bowling"}
-                className={`border px-1.5 py-1 font-pixel text-[7px] transition-colors ${
-                  simulateTab === "bowling"
-                    ? "border-[#eab308] bg-[#2a2210] text-yellow-300"
-                    : "border-[#4b554e] bg-[#161c17] text-slate-300 hover:bg-[#222b24]"
-                }`}
-              >
-                Bowling
-              </button>
-            </div>
-
-            {simulateTab === "batting" ? (
-              <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-1.5 border-2 border-[#5c3d22] bg-[#0e1410]/95 p-2 shadow-xl backdrop-blur-md">
+            {/* BATTING Accordion Section */}
+            <button
+              type="button"
+              onClick={() => setSimulateTab((prev) => (prev === "batting" ? null : "batting"))}
+              aria-expanded={simulateTab === "batting"}
+              className={`flex w-full items-center justify-between border-2 px-3 py-1.5 font-pixel text-[8px] transition-colors ${
+                simulateTab === "batting"
+                  ? "border-emerald-400 bg-[#1a3321] text-emerald-200"
+                  : "border-emerald-500/70 bg-[#142619] text-emerald-300 hover:bg-[#1c3624]"
+              }`}
+            >
+              <span>BATTING</span>
+              <span>{simulateTab === "batting" ? "▲" : "▼"}</span>
+            </button>
+            <AnimatePresence initial={false}>
+              {simulateTab === "batting" && (
+                <motion.div
+                  key="sim-batting"
+                  initial={reducedMotion ? false : { height: 0, opacity: 0 }}
+                  animate={{ height: "auto", opacity: 1 }}
+                  exit={reducedMotion ? undefined : { height: 0, opacity: 0 }}
+                  transition={{ duration: reducedMotion ? 0 : 0.22, ease: [0.22, 1, 0.36, 1] }}
+                  className="overflow-hidden"
+                >
+                  <div className="flex flex-col gap-2 py-1">
                 <div>
                   <p className="mb-1 font-pixel text-[6px] uppercase tracking-wider text-emerald-300/90">
                     Run / Match Outcomes
@@ -1341,9 +1504,36 @@ export default function App() {
                     </div>
                   </div>
                 ))}
-              </div>
-            ) : (
-              <div className="flex flex-col gap-2">
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {/* BOWLING Accordion Section */}
+            <button
+              type="button"
+              onClick={() => setSimulateTab((prev) => (prev === "bowling" ? null : "bowling"))}
+              aria-expanded={simulateTab === "bowling"}
+              className={`flex w-full items-center justify-between border-2 px-3 py-1.5 font-pixel text-[8px] transition-colors ${
+                simulateTab === "bowling"
+                  ? "border-sky-400 bg-[#152a3b] text-sky-200"
+                  : "border-sky-500/70 bg-[#101f2b] text-sky-300 hover:bg-[#172d3f]"
+              }`}
+            >
+              <span>BOWLING</span>
+              <span>{simulateTab === "bowling" ? "▲" : "▼"}</span>
+            </button>
+            <AnimatePresence initial={false}>
+              {simulateTab === "bowling" && (
+                <motion.div
+                  key="sim-bowling"
+                  initial={reducedMotion ? false : { height: 0, opacity: 0 }}
+                  animate={{ height: "auto", opacity: 1 }}
+                  exit={reducedMotion ? undefined : { height: 0, opacity: 0 }}
+                  transition={{ duration: reducedMotion ? 0 : 0.22, ease: [0.22, 1, 0.36, 1] }}
+                  className="overflow-hidden"
+                >
+                  <div className="flex flex-col gap-2 py-1">
                 <div>
                   <p className="mb-1 font-pixel text-[6px] uppercase tracking-wider text-sky-300/90">
                     Pace (30yd run-up)
@@ -1454,7 +1644,9 @@ export default function App() {
                   </div>
                 </div>
               </div>
-            )}
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
         )}
 
@@ -1472,7 +1664,7 @@ export default function App() {
             canBowlingReview;
           if (!showReviewBar) return null;
           return (
-            <div className="mt-1 flex flex-col gap-1 border-2 border-[#5c3d22] bg-[#0e1410]/90 p-1.5 shadow-md backdrop-blur-md">
+            <div className="flex flex-col gap-1 border-2 border-[#5c3d22] bg-[#0e1410]/90 p-1.5 shadow-md backdrop-blur-md">
               <div className="flex items-center justify-between px-0.5">
                 <span className="font-pixel text-[6.5px] uppercase tracking-wider text-amber-300">
                   DRS Review
@@ -1555,6 +1747,7 @@ export default function App() {
             </div>
           );
         })()}
+        </div>
       </motion.div>
       )}
 
@@ -1567,10 +1760,10 @@ export default function App() {
           opacity: isOrbiting ? 0 : 1,
         }}
         transition={{ duration: reducedMotion ? 0 : 0.3, ease: [0.22, 1, 0.36, 1] }}
-        className={`pointer-events-none absolute right-2.5 z-30 w-[220px] sm:right-4 sm:w-[250px] ${
+        className={`pointer-events-none absolute right-2.5 z-30 w-[210px] sm:right-4 sm:w-[250px] ${
           modelType === "lstm"
-            ? "bottom-[12.5rem] sm:bottom-[9.5rem]"
-            : "bottom-[9.25rem] sm:bottom-[6.25rem]"
+            ? "bottom-[18.25rem] sm:bottom-[9.75rem] lg:bottom-[10.5rem]"
+            : "bottom-[11.5rem] sm:bottom-[6.5rem] lg:bottom-[7.5rem]"
         } ${isOrbiting ? "pointer-events-none" : ""}`}
       >
         <AnimatePresence mode="wait">
@@ -1714,10 +1907,8 @@ export default function App() {
             venues={venues}
             onChange={handleInputChange}
             onPredict={handlePredict}
-            onSelectPreset={handleSelectPreset}
             apiStatus={apiStatus}
             predictState={predictState}
-            activePresetId={activePresetId}
             reducedMotion={reducedMotion}
             onOpenGuessGame={() => setGuessGameOpen(true)}
             onOpenAnalytics={() => setAnalyticsOpen(true)}
@@ -1761,10 +1952,21 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {/* ML COMPARISON & ANALYTICS MODAL */}
+      {/* CURRENT MATCH ANALYTICS MODAL */}
       <AnimatePresence>
         {analyticsOpen && (() => {
           const safeRuns = Number.isFinite(input.runs) ? input.runs : 0;
+          const safeOvers = Number.isFinite(input.overs) ? input.overs : 0;
+          const compOv = Math.floor(safeOvers);
+          const ballsDone = compOv * 6 + Math.min(5, Math.max(0, Math.round((safeOvers - compOv) * 10)));
+          const maxOv = FORMAT_CONFIG[format].maxOvers;
+          const totalBalls = maxOv * 6;
+          const ballsLeft = Math.max(0, totalBalls - ballsDone);
+          const effOvers = ballsDone / 6;
+          const liveCrr = effOvers > 0 ? safeRuns / effOvers : 0;
+          const crrProj = Math.round(liveCrr * maxOv);
+          const estFinal = Math.max(safeRuns, crrProj);
+          const remOvers = ballsLeft / 6;
           return (
           <AnalyticsModal
             format={format}
@@ -1772,15 +1974,15 @@ export default function App() {
             input={input}
             prediction={
               prediction ?? {
-                predicted: safeRuns + 30,
-                min_score: safeRuns + 20,
-                max_score: safeRuns + 40,
-                crr: 8.5,
-                crr_projection: 170,
-                remaining_overs: 5,
-                remaining_runs: 30,
-                balls_left: 30,
-                runs_per_remaining_over: 6.0,
+                predicted: estFinal,
+                min_score: Math.max(safeRuns, estFinal - 10),
+                max_score: estFinal + 10,
+                crr: liveCrr,
+                crr_projection: crrProj,
+                remaining_overs: remOvers,
+                remaining_runs: Math.max(0, estFinal - safeRuns),
+                balls_left: ballsLeft,
+                runs_per_remaining_over: remOvers > 0 ? Math.max(0, estFinal - safeRuns) / remOvers : 0,
               }
             }
             metrics={metrics}
@@ -1791,15 +1993,242 @@ export default function App() {
         })()}
       </AnimatePresence>
 
-      {/* LBW QUIZ (FAST & SPIN) */}
+      {/* GUIDED 6-STEP TUTORIAL TOUR OVERLAY (moves beside each target, never blocking 3D focus) */}
       <AnimatePresence>
-        {lbwQuizOpen && (
-          <LbwQuizModal
-            reducedMotion={reducedMotion}
-            onClose={() => setLbwQuizOpen(false)}
-          />
-        )}
+        {tutorialStep !== null && !srhVaultOpen && !umpireOpen && !realCricketOpen && (() => {
+          const step = TUTORIAL_STEPS[tutorialStep];
+          return (
+          <motion.div
+            key={`tutorial-step-${tutorialStep}`}
+            initial={reducedMotion ? false : { opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={reducedMotion ? undefined : { opacity: 0, scale: 0.95 }}
+            transition={{ duration: reducedMotion ? 0 : 0.2 }}
+            className={`pointer-events-auto fixed z-40 w-[76vw] max-w-[250px] border-[3px] border-[#5b3d1e] bg-[#f4edd8] p-2 text-[#2b1d0e] shadow-[inset_2px_2px_0_#fffdf5,0_6px_0_#3e2412] lg:max-w-sm lg:border-4 lg:p-3.5 ${step.cardClass}`}
+          >
+            {/* Left-pointing arrow toward Simulator */}
+            {step.arrow === "left" && (
+              <>
+                <span
+                  aria-hidden="true"
+                  className="hidden sm:block absolute -left-[12px] top-5 h-0 w-0 border-b-[9px] border-r-[10px] border-t-[9px] border-b-transparent border-r-[#5b3d1e] border-t-transparent"
+                />
+                <span
+                  aria-hidden="true"
+                  className="hidden sm:block absolute -left-[7px] top-[22px] h-0 w-0 border-b-[7px] border-r-[8px] border-t-[7px] border-b-transparent border-r-[#f4edd8] border-t-transparent"
+                />
+              </>
+            )}
+
+            {/* Downward-pointing arrow toward Predict / Play Guess Game */}
+            {(step.arrow === "down-center" || step.arrow === "down-right") && (
+              <>
+                <span
+                  aria-hidden="true"
+                  className={`absolute -bottom-[12px] h-0 w-0 border-l-[9px] border-r-[9px] border-t-[10px] border-l-transparent border-r-transparent border-t-[#5b3d1e] ${
+                    step.arrow === "down-right" ? "right-10" : "left-1/2 -translate-x-1/2"
+                  }`}
+                />
+                <span
+                  aria-hidden="true"
+                  className={`absolute -bottom-[7px] h-0 w-0 border-l-[7px] border-r-[7px] border-t-[8px] border-l-transparent border-r-transparent border-t-[#f4edd8] ${
+                    step.arrow === "down-right" ? "right-[42px]" : "left-1/2 -translate-x-1/2"
+                  }`}
+                />
+              </>
+            )}
+
+            <div className="flex items-center justify-between gap-2 border-b-2 border-[#5b3d1e]/25 pb-2">
+              <span className="border-2 border-[#9a3412] bg-[#f26522] px-2 py-0.5 font-pixel text-[7.5px] text-white">
+                STEP {tutorialStep + 1} / {TUTORIAL_STEPS.length}
+              </span>
+              <div className="flex items-center gap-1">
+                {TUTORIAL_STEPS.map((s, idx) => (
+                  <button
+                    key={s.focus}
+                    type="button"
+                    aria-label={`Go to tutorial step ${idx + 1}`}
+                    onClick={() => goTutorialStep(idx)}
+                    className={`h-2 w-2 transition-all ${
+                      idx === tutorialStep
+                        ? "w-4 bg-[#f26522]"
+                        : "bg-[#cbbd99] hover:bg-[#8c7352]"
+                    }`}
+                  />
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={endTutorial}
+                className="border-2 border-[#5b3d1e] bg-[#e5d9b8] px-2 py-0.5 font-pixel text-[7px] text-[#3e2412] hover:bg-[#d6c59d]"
+              >
+                Skip
+              </button>
+            </div>
+
+            <div className="mt-1.5 lg:mt-2.5">
+              <h3 className="font-pixel text-[7.5px] text-[#c2410c] lg:text-[9px]">{step.title}</h3>
+              <p className="mt-1 font-mono text-[9.5px] font-semibold leading-snug text-[#2b1d0e] lg:mt-1.5 lg:text-[11px]">
+                {step.line1}
+              </p>
+              <p className="mt-0.5 font-mono text-[9.5px] leading-snug text-[#5b3d1e] lg:mt-1 lg:text-[11px]">
+                {step.line2}
+              </p>
+            </div>
+
+            <div className="mt-2 flex items-center justify-between gap-2 lg:mt-3">
+              <button
+                type="button"
+                disabled={tutorialStep === 0}
+                onClick={() => goTutorialStep(tutorialStep - 1)}
+                className="border-2 border-[#5b3d1e] bg-[#e5d9b8] px-2 py-1 font-pixel text-[6.5px] text-[#2b1d0e] hover:bg-[#d6c59d] disabled:cursor-not-allowed disabled:opacity-45 lg:px-3 lg:py-1.5 lg:text-[7.5px]"
+              >
+                ← Prev
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (tutorialStep < TUTORIAL_STEPS.length - 1) {
+                    goTutorialStep(tutorialStep + 1);
+                  } else {
+                    endTutorial();
+                  }
+                }}
+                className="border-2 border-[#5b3d1e] bg-[#f26522] px-2.5 py-1 font-pixel text-[6.5px] text-white shadow-[0_2px_0_#3e2412] hover:bg-[#ff7433] lg:px-3.5 lg:py-1.5 lg:text-[7.5px]"
+              >
+                {tutorialStep < TUTORIAL_STEPS.length - 1 ? "Next →" : "Finish ✓"}
+              </button>
+            </div>
+          </motion.div>
+          );
+        })()}
       </AnimatePresence>
+
+      {/* MOBILE PORTRAIT -> ROTATE TO LANDSCAPE PROMPT (non-blocking, with 1-tap Android fullscreen+lock & iOS fallback) */}
+      {isMobilePortrait && !portraitDismissed && (
+        <div className="pointer-events-auto fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-3">
+          <div className="w-full max-w-sm border-4 border-[#eab308] bg-[#0e1410]/95 p-4 text-center text-[#f4edd8] shadow-[0_16px_48px_rgba(0,0,0,0.85)] backdrop-blur-md">
+            <div className="mx-auto mb-2 flex h-10 w-10 items-center justify-center border-2 border-[#facc15] bg-[#f26522] font-pixel text-base text-white">
+              ↻
+            </div>
+            <p className="font-pixel text-[9px] text-yellow-300">
+              ROTATE FOR BEST STADIUM VIEW
+            </p>
+            <p className="mt-1.5 font-mono text-[11px] leading-snug text-[#f4edd8]/90">
+              Crease Master 3D is built for horizontal (landscape) screens, just like on a laptop.
+            </p>
+            <div className="mt-3 flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => void tryEnterLandscape()}
+                className="w-full border-2 border-[#facc15] bg-[#f26522] px-3 py-2 font-pixel text-[8px] text-white shadow-[0_3px_0_#3e2412] hover:bg-[#ff7433]"
+              >
+                Switch to Landscape ↻
+              </button>
+              <button
+                type="button"
+                onClick={() => setPortraitDismissed(true)}
+                className="w-full border border-[#5c3d22] bg-[#1a221c] px-3 py-1.5 font-mono text-[11px] font-semibold text-slate-300 hover:text-white"
+              >
+                Continue in Portrait
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* PLAY GAMES HUB (3 GAMES: GUESS THE SCORE, SUPER OVER, ACT LIKE UMPIRE) */}
+      {gamesMenuOpen && (
+        <div className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/75 p-2.5 sm:p-4">
+          <div className="max-h-[calc(100dvh-1.25rem)] w-full max-w-lg overflow-y-auto border-4 border-[#5b3d1e] bg-[#f4edd8] p-3.5 text-[#2b1d0e] shadow-[inset_2px_2px_0_#fffdf5,0_8px_0_#3e2412] sm:p-5">
+            <div className="flex items-center justify-between border-b-2 border-[#5b3d1e]/30 pb-2">
+              <div className="font-pixel text-[10px] text-[#c2410c] sm:text-xs">PLAY GAMES</div>
+              <button
+                type="button"
+                onClick={() => setGamesMenuOpen(false)}
+                className="flex min-h-[36px] min-w-[36px] items-center justify-center border-2 border-[#5b3d1e] bg-[#e5d9b8] px-2.5 py-1 font-pixel text-[8px] hover:bg-[#d6c59d]"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="mt-3 grid gap-2 sm:mt-4 sm:gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setGamesMenuOpen(false);
+                  setGuessGameOpen(true);
+                }}
+                className="flex items-center justify-between gap-2 border-4 border-[#854d0e] bg-[#facc15] p-2.5 text-left shadow-[0_4px_0_#713f12] hover:bg-[#fde047] sm:p-3.5"
+              >
+                <div className="min-w-0">
+                  <div className="font-pixel text-[9px] text-[#422006] sm:text-[10px]">1. GUESS THE SCORE</div>
+                  <div className="mt-0.5 font-mono text-[11px] font-bold text-[#713f12] sm:mt-1 sm:text-xs">
+                    Predict IPL match totals &amp; compete with the LSTM model
+                  </div>
+                </div>
+                <span className="shrink-0 font-pixel text-xs text-[#422006]">→</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setGamesMenuOpen(false);
+                  setRealCricketOpen(true);
+                }}
+                className="flex items-center justify-between gap-2 border-4 border-[#9a3412] bg-[#f26522] p-2.5 text-left text-white shadow-[0_4px_0_#431407] hover:bg-[#ff7433] sm:p-3.5"
+              >
+                <div className="min-w-0">
+                  <div className="font-pixel text-[9px] sm:text-[10px]">2. SUPER OVER</div>
+                  <div className="mt-0.5 font-mono text-[11px] font-bold text-orange-100 sm:mt-1 sm:text-xs">
+                    Real-time 3D batting POV — 6 balls, shot timing &amp; physics
+                  </div>
+                </div>
+                <span className="shrink-0 font-pixel text-xs">→</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setGamesMenuOpen(false);
+                  setUmpireInitialMode("combined");
+                  setUmpireOpen(true);
+                }}
+                className="flex items-center justify-between gap-2 border-4 border-[#1e293b] bg-[#0f172a] p-2.5 text-left text-white shadow-[0_4px_0_#020617] hover:bg-[#1e293b] sm:p-3.5"
+              >
+                <div>
+                  <div className="font-pixel text-[10px] text-amber-300">
+                    3. ACT LIKE UMPIRE
+                  </div>
+                  <div className="mt-1 font-mono text-xs font-bold text-slate-200">
+                    6 balls (3 LBW + 3 Run Out) — make the call in 10s
+                  </div>
+                </div>
+                <span className="font-pixel text-xs text-amber-300">→</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* THIRD UMPIRE CRAFT (LBW + RUN OUT) */}
+      {umpireOpen && (
+        <ThirdUmpireMode
+          initialMode={umpireInitialMode}
+          playerName={playerName}
+          onSetPlayerName={(name) => {
+            setPlayerName(name);
+            try {
+              if (name) window.localStorage.setItem("crease_player_name", name);
+              else window.localStorage.removeItem("crease_player_name");
+            } catch {
+              // ignore storage errors
+            }
+          }}
+          reducedMotion={reducedMotion}
+          onClose={() => setUmpireOpen(false)}
+        />
+      )}
 
       {/* PLAY REAL CRICKET (BATTING MODE, SEPARATE CAMERA & GRAPHICS) */}
       {realCricketOpen && (

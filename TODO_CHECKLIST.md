@@ -53,3 +53,17 @@ Ordered by **architectural dependency** so completing each item in sequence neve
 
 - [x] **LBW Quiz (Fast & Spin)** — Added `LbwQuizModal` with Fast (pace/seam/swing) & Spin (drift/turn) Hawk-Eye top-down + stump-cam views and MCC Law 36 explanations.
 - [x] **Play Real Cricket (Batting Only, Separate Camera & New Graphics)** — Added `RealCricketMode` with a behind-the-stumps batting camera, floodlit arcade stadium graphics, pitch delivery marker, timing meter, and 4 shot controls.
+
+---
+
+## Phase 7: Launch Polish, 3D Hover Hotspots, Tutorial & Deployment (Tomorrow)
+
+- [x] **Scoreboard `PREDICTED` starts as `null` (`---`)** — Do not show `132` on initial load; display `---` on the 3D stadium scoreboard until the user clicks **Predict Final Score**.
+- [x] **3D Character Hover Pop-Ups & Click-to-Launch** — Just like the SRH Dugout hover prompt:
+  - [x] Hover **Main Umpire** → pop-up & click to open **Act Like Umpire**
+  - [x] Hover **Leg Umpire** → pop-up & click to open **Act Like Umpire**
+  - [x] Hover **Striker Batsman** → pop-up & click to open **Super Over Batting Game**
+- [x] **6–7 Step First-Time User Tutorial** — Guided onboarding tour with smooth 3D camera transitions across the stadium (Scoreboard/Pitch → Inputs & LSTM → Simulate & Umpire → Guess Game → SRH Dugout Vault → LBW / Run Out / Super Over).
+- [x] **Simulator & Main UI Polish** — Upgrade the simulator buttons and control panels to look cleaner, sharper, and cohesive with the voxel aesthetic.
+- [x] **Run Out Live Play: Continuous High-Speed Dive & Recovery (No Freeze Before Decision)** — During live play, do not freeze at `bail_removed_t` (which gives the answer away); have the batter dive at full speed past the crease/wickets, hit the ground, and get back up as the ball hits the stumps and bails fly off, saving the exact bail-removed freeze frame strictly for the post-decision replay.
+- [ ] **Zero-Cold-Start Production Deployment (No Render Free Tier)** — Choose & deploy on an always-on host (e.g., **Vercel** for frontend + **Railway / Fly.io / Oracle Cloud Always-Free VM / Hugging Face Spaces** for FastAPI + PyTorch LSTM + SQLite) so fresh users get instant loads with zero inactivity sleep.

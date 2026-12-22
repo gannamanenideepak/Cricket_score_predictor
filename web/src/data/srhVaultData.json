@@ -201,7 +201,7 @@
       "id": "2026_q3",
       "question_number": 3,
       "title": "Strike Rate vs Batting Average",
-      "insight": "Abhishek, Ishan Kishan, and Klaasen form the high-SR, high-average core above 160 SR.",
+      "insight": "Abhishek Sharma set the tempo (SR 204.7) among SRH's 2026 batting core.",
       "chart": {
         "type": "scatter",
         "xLabel": "Batting Average",
@@ -332,7 +332,7 @@
       "id": "2026_q6",
       "question_number": 6,
       "title": "Batter Runs by Phase Heatmap",
-      "insight": "Abhishek & Head dominate the Powerplay while Klaasen & Nitish accelerate through Middle & Death.",
+      "insight": "Phase split for SRH's top 6 run-getters in 2026 across Powerplay, Middle, and Death overs.",
       "chart": {
         "type": "heatmap",
         "rows": [
@@ -1089,7 +1089,7 @@
           {
             "label": "M1 vs RCB (Mar 28)",
             "value": 203,
-            "extra": "Mar 28, 2026 \u00b7 LOST (203 vs 203)"
+            "extra": "Mar 28, 2026 \u00b7 TIED (203 vs 203)"
           },
           {
             "label": "M2 vs KKR (Apr 02)",
@@ -1807,126 +1807,4045 @@
   ],
   "moments_2026": [
     {
-      "id": "m2026_1",
-      "match_id": 202667,
-      "title": "Uppal Fireworks: 253/4 Demolition of RCB",
-      "date": "May 22, 2026",
-      "opponent": "RCB",
-      "venue": "Rajiv Gandhi International Stadium, Hyderabad",
-      "score": "SRH 253/4 vs RCB 200/4",
-      "result": "SRH won by 53 runs",
-      "highlight": "Ishan Kishan hammered 79 runs as SRH cleared the ropes 16 times.",
-      "image": null
-    },
-    {
-      "id": "m2026_2",
-      "match_id": 202641,
-      "title": "Wankhede 488-Run Classic: 2-Run Thriller vs MI",
-      "date": "Apr 29, 2026",
-      "opponent": "MI",
-      "venue": "Wankhede Stadium, Mumbai",
-      "score": "SRH 245/4 vs MI 243/5",
-      "result": "SRH won by 2 runs",
-      "highlight": "Travis Head hammered 76 runs as SRH cleared the ropes 18 times.",
-      "image": null
-    },
-    {
-      "id": "m2026_3",
-      "match_id": 202631,
-      "title": "Abhishek Sharma 135* Blitzkrieg vs DC",
-      "date": "Apr 21, 2026",
+      "id": "2026_m1",
+      "title": "Abhishek Sharma\u2019s 135* masterclass vs DC",
+      "date": "Apr 21",
       "opponent": "DC",
-      "venue": "Rajiv Gandhi International Stadium, Hyderabad",
-      "score": "SRH 242/2 vs DC 193/9",
-      "result": "SRH won by 49 runs",
-      "highlight": "Abhishek Sharma hammered 135 runs as SRH cleared the ropes 16 times.",
-      "image": null
+      "highlight": "Smashed 135* off 68 (47-ball ton, 10x4, 10x6) carrying his bat till the 20th over to power 242/2 and a 47-run win.",
+      "image": "/srh-moments/2026_m1.jpg"
     },
     {
-      "id": "m2026_4",
-      "match_id": 202649,
-      "title": "17-Six Onslaught: 235/4 Statement vs PBKS",
-      "date": "May 6, 2026",
-      "opponent": "PBKS",
-      "venue": "Rajiv Gandhi International Stadium, Hyderabad",
-      "score": "SRH 235/4 vs PBKS 201/7",
-      "result": "SRH won by 34 runs",
-      "highlight": "Heinrich Klaasen hammered 69 runs as SRH cleared the ropes 17 times.",
-      "image": null
-    },
-    {
-      "id": "m2026_5",
-      "match_id": 202636,
-      "title": "Jaipur Nail-Biter: 229/5 Edge Over RR",
-      "date": "Apr 25, 2026",
+      "id": "2026_m2",
+      "title": "Double-debutant carnage vs RR",
+      "date": "Apr 13",
       "opponent": "RR",
-      "venue": "Sawai Mansingh Stadium, Jaipur",
-      "score": "SRH 229/5 vs RR 227/6",
-      "result": "SRH won by 2 runs",
-      "highlight": "Ishan Kishan hammered 74 runs as SRH cleared the ropes 10 times.",
-      "image": null
+      "highlight": "Defending 216/6 (Kishan 91), debutants Praful Hinge & Sakib Hussain took 4 wickets each (Hinge 3 in 1 over) for a 57-run win.",
+      "image": "/srh-moments/2026_m2.jpg"
+    },
+    {
+      "id": "2026_m3",
+      "title": "Chasing 244 at Wankhede vs MI",
+      "date": "Apr 29",
+      "opponent": "MI",
+      "highlight": "4th-highest IPL chase: hunted 244 in 18.4 ov for SRH's 100th IPL win (Head-Abhishek 129 off 52, Klaasen 65* off 30, 32 sixes in game).",
+      "image": "/srh-moments/2026_m3.jpg"
+    },
+    {
+      "id": "2026_m4",
+      "title": "First-ever IPL season double over CSK",
+      "date": "May 18",
+      "opponent": "CSK",
+      "highlight": "After a 10-run home win (Abhishek 15-ball 50), Cummins (3/28) & Kishan (70) sealed a chase of 181 at Chepauk to clinch playoffs.",
+      "image": "/srh-moments/2026_m4.jpg"
+    },
+    {
+      "id": "2026_m5",
+      "title": "5-match winning streak & topping the table vs PBKS",
+      "date": "May 6",
+      "opponent": "PBKS",
+      "highlight": "After losing 3 of first 4, roared back with 5 straight wins; Klaasen (69) & Kishan (55) hit 235/4 for a 33-run win.",
+      "image": "/srh-moments/2026_m5.jpg"
+    },
+    {
+      "id": "2026_m6",
+      "title": "Record 9th 200+ total in a season vs RCB",
+      "date": "May 22",
+      "opponent": "RCB",
+      "highlight": "Fifties from Abhishek (56 off 22), Kishan (79), & Klaasen (51, 27 off 1 Hazlewood over) lifted SRH to 255/4.",
+      "image": "/srh-moments/2026_m6.jpg"
     }
   ],
   "moments_historic": [
     {
-      "id": "mhist_1",
-      "year": 2016,
-      "title": "Maiden IPL Crown at Chinnaswamy",
+      "id": "hist_2016_title",
+      "year": "2016",
+      "title": "2016 Maiden IPL Title Win",
       "opponent": "RCB",
-      "venue": "M. Chinnaswamy Stadium, Bengaluru",
-      "highlight": "David Warner's 69 and Ben Cutting's all-round cameo sealed an 8-run win for SRH's first IPL title.",
-      "tag": "Champions",
-      "image": null
+      "venue": "M Chinnaswamy",
+      "tag": "Maiden Title",
+      "highlight": "Under David Warner\u2019s captaincy (848 runs) and Bhuvneshwar Kumar\u2019s Purple Cap (23 wickets), SRH won three consecutive knockout games\u2014including defeating RCB by 8 runs in the Bengaluru final\u2014to lift their first IPL trophy.",
+      "image": "/srh-moments/hist_1.jpg"
     },
     {
-      "id": "mhist_2",
-      "year": 2018,
-      "title": "Defending 118 at Wankhede",
-      "opponent": "MI",
-      "venue": "Wankhede Stadium, Mumbai",
-      "highlight": "Rashid Khan, Siddarth Kaul, and Bhuvneshwar Kumar bowled MI out for 87 to defend 118.",
-      "tag": "Bowling Fortress",
-      "image": null
+      "id": "hist_2016_2019_warner",
+      "year": "2016\u201319",
+      "title": "Warner & Bowling Fortress Era",
+      "opponent": "MI / RCB",
+      "venue": "Wankhede & Uppal",
+      "tag": "Fortress Era",
+      "highlight": "Defined by David Warner\u2019s three Orange Caps and Rashid Khan\u2013Bhuvneshwar Kumar\u2019s chokehold bowling, highlighted by defending 118 against MI at Wankhede (2018) and Warner\u2013Bairstow\u2019s dual centuries in a 185-run opening stand against RCB (2019).",
+      "image": "/srh-moments/hist_2.jpg"
     },
     {
-      "id": "mhist_3",
-      "year": 2019,
-      "title": "Warner & Bairstow 185-Run Opening Stand",
-      "opponent": "RCB",
-      "venue": "Rajiv Gandhi International Stadium, Hyderabad",
-      "highlight": "SRH's highest-ever partnership (185) powered a 118-run victory \u2014 the franchise's largest win margin.",
-      "tag": "Record Stand",
-      "image": null
+      "id": "hist_2024_blitz",
+      "year": "2024",
+      "title": "Record-Shattering Batting Blitz (277/3 & 287/3)",
+      "opponent": "MI & RCB",
+      "venue": "Uppal & Bengaluru",
+      "tag": "World Record",
+      "highlight": "SRH rewrote T20 cricket twice in three weeks\u2014first breaking an 11-year IPL record with 277/3 against MI in Hyderabad, then smashing an all-time record 287/3 against RCB in Bengaluru behind Travis Head\u2019s 39-ball century.",
+      "image": "/srh-moments/hist_3.jpg"
     },
     {
-      "id": "mhist_4",
-      "year": 2024,
-      "title": "287/3 \u2014 Shattering the IPL Record Books",
-      "opponent": "RCB",
-      "venue": "M. Chinnaswamy Stadium, Bengaluru",
-      "highlight": "Travis Head's 39-ball century and 22 team sixes set a new all-time IPL team total benchmark.",
-      "tag": "287/3 Record",
-      "image": null
+      "id": "hist_2024_final",
+      "year": "2024",
+      "title": "Run to the IPL Final",
+      "opponent": "DC / LSG / RR",
+      "venue": "Chepauk & Uppal",
+      "tag": "Runners-Up",
+      "highlight": "Pat Cummins revitalized the franchise with fearless cricket\u2014featuring a 125-run powerplay against DC, chasing 166 in 9.4 overs against LSG, and a Qualifier 2 spin choke against RR to reach their third IPL final.",
+      "image": "/srh-moments/hist_4.jpg"
     },
     {
-      "id": "mhist_5",
-      "year": 2024,
-      "title": "167/0 in 9.4 Overs vs LSG",
-      "opponent": "LSG",
-      "venue": "Rajiv Gandhi International Stadium, Hyderabad",
-      "highlight": "Travis Head (89*) and Abhishek Sharma (75*) chased 166 inside 10 overs in a batting blitz.",
-      "tag": "Powerplay Assault",
-      "image": null
+      "id": "hist_2025_chase",
+      "year": "2025",
+      "title": "Historic 246 Chase & Abhishek\u2019s 141*",
+      "opponent": "PBKS & RR",
+      "venue": "Uppal & Chepauk",
+      "tag": "40-Ball Ton",
+      "highlight": "Abhishek Sharma hammered a 40-ball century (141* off 55 balls) to gun down 246 against PBKS with 9 balls to spare, alongside a 286/6 season opener and SRH\u2019s first-ever win at Chepauk.",
+      "image": "/srh-moments/hist_5.jpg"
     },
     {
-      "id": "mhist_6",
-      "year": 2026,
-      "title": "Abhishek 135 & Klaasen's 624-Run Season",
-      "opponent": "DC & 2026 Campaign",
-      "venue": "Rajiv Gandhi International Stadium, Hyderabad",
-      "highlight": "SRH smashed 171 sixes and 3,041 runs in 2026, led by Klaasen (624) and Abhishek's 135.",
-      "tag": "2026 Surge",
-      "image": null
+      "id": "hist_2018_final",
+      "year": "2018",
+      "title": "Kane Williamson Leading a Depleted SRH to the IPL 2018 Final",
+      "opponent": "KKR & CSK",
+      "venue": "Eden Gardens & Wankhede",
+      "tag": "2018 Final",
+      "highlight": "Days before IPL 2018 began, SRH lost David Warner. Emergency skipper Kane Williamson won the Orange Cap (735 runs, 8 fifties) while Rashid Khan, Bhuvneshwar Kumar, and Siddarth Kaul defended modest totals, topping the table and beating KKR in Qualifier 2 to reach the Mumbai final.",
+      "image": "/srh-moments/hist_6.jpg"
     }
-  ]
+  ],
+  "season_data": {
+    "2026": {
+      "standings": {
+        "rank": "3rd",
+        "record": "14-9-5-0",
+        "points": 18,
+        "nrr": "+0.524",
+        "finish": "4th Overall (Lost Eliminator to RR by 47 runs)"
+      },
+      "intro": "After dropping 3 of their first 4 games, SRH surged with a 5-match winning streak to top the table and post an IPL-record nine 200+ totals in 2026, finishing 3rd in the league (18 pts, +0.524 NRR) before falling in the Eliminator.",
+      "kpis": {
+        "season": "2026",
+        "matches": 15,
+        "wins": 9,
+        "total_runs": 3041,
+        "bat_runs": 2903,
+        "sixes": 171,
+        "fours": 255,
+        "wickets": 96,
+        "highest_total": "253/4 vs RCB",
+        "top_batter": {
+          "name": "Heinrich Klaasen",
+          "runs": 624,
+          "sixes": 31
+        },
+        "top_bowler": {
+          "name": "Eshan Malinga",
+          "wickets": 20
+        }
+      },
+      "matches": [
+        {
+          "match_no": 1,
+          "date": "Mar 28, 2026",
+          "opponent": "RCB",
+          "venue": "M.Chinnaswamy Stadium, Bengaluru",
+          "srh_runs": 201,
+          "opp_runs": 203,
+          "outcome": "L"
+        },
+        {
+          "match_no": 2,
+          "date": "Apr 2, 2026",
+          "opponent": "KKR",
+          "venue": "Eden Gardens, Kolkata",
+          "srh_runs": 226,
+          "opp_runs": 160,
+          "outcome": "W"
+        },
+        {
+          "match_no": 3,
+          "date": "Apr 5, 2026",
+          "opponent": "LSG",
+          "venue": "Rajiv Gandhi International Stadium, Hyderabad",
+          "srh_runs": 156,
+          "opp_runs": 160,
+          "outcome": "L"
+        },
+        {
+          "match_no": 4,
+          "date": "Apr 11, 2026",
+          "opponent": "PBKS",
+          "venue": "Maharaja Yadavindra Singh International Cricket Stadium, Mullanpur, New Chandigarh",
+          "srh_runs": 216,
+          "opp_runs": 223,
+          "outcome": "L"
+        },
+        {
+          "match_no": 5,
+          "date": "Apr 13, 2026",
+          "opponent": "RR",
+          "venue": "Rajiv Gandhi International Stadium, Hyderabad",
+          "srh_runs": 214,
+          "opp_runs": 159,
+          "outcome": "W"
+        },
+        {
+          "match_no": 6,
+          "date": "Apr 18, 2026",
+          "opponent": "CSK",
+          "venue": "Rajiv Gandhi International Stadium, Hyderabad",
+          "srh_runs": 194,
+          "opp_runs": 183,
+          "outcome": "W"
+        },
+        {
+          "match_no": 7,
+          "date": "Apr 21, 2026",
+          "opponent": "DC",
+          "venue": "Rajiv Gandhi International Stadium, Hyderabad",
+          "srh_runs": 242,
+          "opp_runs": 193,
+          "outcome": "W"
+        },
+        {
+          "match_no": 8,
+          "date": "Apr 25, 2026",
+          "opponent": "RR",
+          "venue": "Sawai Mansingh Stadium, Jaipur",
+          "srh_runs": 229,
+          "opp_runs": 227,
+          "outcome": "W"
+        },
+        {
+          "match_no": 9,
+          "date": "Apr 29, 2026",
+          "opponent": "MI",
+          "venue": "Wankhede Stadium, Mumbai",
+          "srh_runs": 245,
+          "opp_runs": 243,
+          "outcome": "W"
+        },
+        {
+          "match_no": 10,
+          "date": "May 3, 2026",
+          "opponent": "KKR",
+          "venue": "Rajiv Gandhi International Stadium, Hyderabad",
+          "srh_runs": 165,
+          "opp_runs": 169,
+          "outcome": "L"
+        },
+        {
+          "match_no": 11,
+          "date": "May 6, 2026",
+          "opponent": "PBKS",
+          "venue": "Rajiv Gandhi International Stadium, Hyderabad",
+          "srh_runs": 235,
+          "opp_runs": 201,
+          "outcome": "W"
+        },
+        {
+          "match_no": 12,
+          "date": "May 12, 2026",
+          "opponent": "GT",
+          "venue": "Narendra Modi Stadium, Ahmedabad",
+          "srh_runs": 86,
+          "opp_runs": 166,
+          "outcome": "L"
+        },
+        {
+          "match_no": 13,
+          "date": "May 18, 2026",
+          "opponent": "CSK",
+          "venue": "MA Chidambaram Stadium, Chennai",
+          "srh_runs": 181,
+          "opp_runs": 179,
+          "outcome": "W"
+        },
+        {
+          "match_no": 14,
+          "date": "May 22, 2026",
+          "opponent": "RCB",
+          "venue": "Rajiv Gandhi International Stadium, Hyderabad",
+          "srh_runs": 253,
+          "opp_runs": 200,
+          "outcome": "W"
+        },
+        {
+          "match_no": 15,
+          "date": "May 27, 2026",
+          "opponent": "RR",
+          "venue": "Maharaja Yadavindra Singh International Cricket Stadium, Mullanpur, New Chandigarh",
+          "srh_runs": 196,
+          "opp_runs": 243,
+          "outcome": "L"
+        }
+      ],
+      "stats": [
+        {
+          "id": "2026_q1",
+          "question_number": 1,
+          "title": "Top Run-Scorers & Strike Rates (2026)",
+          "insight": "Heinrich Klaasen led SRH 2026 with 624 runs at SR 160.0.",
+          "chart": {
+            "type": "hbar",
+            "xLabel": "Runs",
+            "yLabel": "Batter",
+            "series": [
+              {
+                "label": "Heinrich Klaasen",
+                "value": 624,
+                "extra": "SR 160.0 \u00b7 31 6s \u00b7 48 4s"
+              },
+              {
+                "label": "Ishan Kishan",
+                "value": 604,
+                "extra": "SR 182.5 \u00b7 32 6s \u00b7 60 4s"
+              },
+              {
+                "label": "Abhishek Sharma",
+                "value": 563,
+                "extra": "SR 204.7 \u00b7 43 6s \u00b7 50 4s"
+              },
+              {
+                "label": "Travis Head",
+                "value": 410,
+                "extra": "SR 170.1 \u00b7 23 6s \u00b7 46 4s"
+              },
+              {
+                "label": "Nitish Kumar Reddy",
+                "value": 302,
+                "extra": "SR 171.6 \u00b7 21 6s \u00b7 19 4s"
+              },
+              {
+                "label": "Salil Arora",
+                "value": 156,
+                "extra": "SR 159.2 \u00b7 11 6s \u00b7 11 4s"
+              },
+              {
+                "label": "Aniket Verma",
+                "value": 79,
+                "extra": "SR 146.3 \u00b7 5 6s \u00b7 6 4s"
+              },
+              {
+                "label": "Shivang Kumar",
+                "value": 53,
+                "extra": "SR 115.2 \u00b7 1 6s \u00b7 6 4s"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2026_q2",
+          "question_number": 2,
+          "title": "Runs Contribution Share (Donut)",
+          "insight": "Top 5 batters supplied 86.2% of SRH's 2903 bat runs in 2026.",
+          "chart": {
+            "type": "donut",
+            "series": [
+              {
+                "label": "Heinrich Klaasen",
+                "value": 624,
+                "extra": "21.5% of bat runs"
+              },
+              {
+                "label": "Ishan Kishan",
+                "value": 604,
+                "extra": "20.8% of bat runs"
+              },
+              {
+                "label": "Abhishek Sharma",
+                "value": 563,
+                "extra": "19.4% of bat runs"
+              },
+              {
+                "label": "Travis Head",
+                "value": 410,
+                "extra": "14.1% of bat runs"
+              },
+              {
+                "label": "Nitish Kumar Reddy",
+                "value": 302,
+                "extra": "10.4% of bat runs"
+              },
+              {
+                "label": "Rest of Squad",
+                "value": 400,
+                "extra": "13.8% of bat runs"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2026_q3",
+          "question_number": 3,
+          "title": "Strike Rate vs Batting Average",
+          "insight": "Abhishek Sharma set the tempo (SR 204.7) among SRH's 2026 batting core.",
+          "chart": {
+            "type": "scatter",
+            "xLabel": "Batting Average",
+            "yLabel": "Strike Rate",
+            "points": [
+              {
+                "label": "Heinrich Klaasen",
+                "x": 48.0,
+                "y": 160.0,
+                "size": 624,
+                "extra": "624 runs (390b)"
+              },
+              {
+                "label": "Ishan Kishan",
+                "x": 40.3,
+                "y": 182.5,
+                "size": 604,
+                "extra": "604 runs (331b)"
+              },
+              {
+                "label": "Abhishek Sharma",
+                "x": 40.2,
+                "y": 204.7,
+                "size": 563,
+                "extra": "563 runs (275b)"
+              },
+              {
+                "label": "Travis Head",
+                "x": 27.3,
+                "y": 170.1,
+                "size": 410,
+                "extra": "410 runs (241b)"
+              },
+              {
+                "label": "Nitish Kumar Reddy",
+                "x": 30.2,
+                "y": 171.6,
+                "size": 302,
+                "extra": "302 runs (176b)"
+              },
+              {
+                "label": "Salil Arora",
+                "x": 22.3,
+                "y": 159.2,
+                "size": 156,
+                "extra": "156 runs (98b)"
+              },
+              {
+                "label": "Aniket Verma",
+                "x": 15.8,
+                "y": 146.3,
+                "size": 79,
+                "extra": "79 runs (54b)"
+              },
+              {
+                "label": "Shivang Kumar",
+                "x": 8.8,
+                "y": 115.2,
+                "size": 53,
+                "extra": "53 runs (46b)"
+              },
+              {
+                "label": "Smaran Ravichandran",
+                "x": 6.3,
+                "y": 76.0,
+                "size": 19,
+                "extra": "19 runs (25b)"
+              },
+              {
+                "label": "Liam Livingstone",
+                "x": 7.5,
+                "y": 60.0,
+                "size": 15,
+                "extra": "15 runs (25b)"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2026_q4",
+          "question_number": 4,
+          "title": "Runs in SRH Wins Only",
+          "insight": "Abhishek Sharma (461 runs) powered SRH's 9 victories.",
+          "chart": {
+            "type": "hbar",
+            "xLabel": "Runs in Wins",
+            "yLabel": "Batter",
+            "series": [
+              {
+                "label": "Abhishek Sharma",
+                "value": 461,
+                "extra": "In 9 wins"
+              },
+              {
+                "label": "Heinrich Klaasen",
+                "value": 449,
+                "extra": "In 9 wins"
+              },
+              {
+                "label": "Ishan Kishan",
+                "value": 409,
+                "extra": "In 9 wins"
+              },
+              {
+                "label": "Travis Head",
+                "value": 276,
+                "extra": "In 9 wins"
+              },
+              {
+                "label": "Nitish Kumar Reddy",
+                "value": 205,
+                "extra": "In 9 wins"
+              },
+              {
+                "label": "Salil Arora",
+                "value": 85,
+                "extra": "In 9 wins"
+              },
+              {
+                "label": "Shivang Kumar",
+                "value": 16,
+                "extra": "In 9 wins"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2026_q6",
+          "question_number": 6,
+          "title": "Batter Runs by Phase Heatmap",
+          "insight": "Phase split for SRH's top 6 run-getters in 2026 across Powerplay, Middle, and Death overs.",
+          "chart": {
+            "type": "heatmap",
+            "rows": [
+              "Heinrich Klaasen",
+              "Ishan Kishan",
+              "Abhishek Sharma",
+              "Travis Head",
+              "Nitish Kumar Reddy",
+              "Salil Arora"
+            ],
+            "cols": [
+              "PP (1-6)",
+              "Mid (7-15)",
+              "Death (16-20)"
+            ],
+            "cells": [
+              {
+                "row": "Heinrich Klaasen",
+                "col": "PP (1-6)",
+                "value": 21,
+                "extra": "Heinrich Klaasen in Powerplay (1-6)"
+              },
+              {
+                "row": "Heinrich Klaasen",
+                "col": "Mid (7-15)",
+                "value": 418,
+                "extra": "Heinrich Klaasen in Middle (7-15)"
+              },
+              {
+                "row": "Heinrich Klaasen",
+                "col": "Death (16-20)",
+                "value": 185,
+                "extra": "Heinrich Klaasen in Death (16-20)"
+              },
+              {
+                "row": "Ishan Kishan",
+                "col": "PP (1-6)",
+                "value": 188,
+                "extra": "Ishan Kishan in Powerplay (1-6)"
+              },
+              {
+                "row": "Ishan Kishan",
+                "col": "Mid (7-15)",
+                "value": 354,
+                "extra": "Ishan Kishan in Middle (7-15)"
+              },
+              {
+                "row": "Ishan Kishan",
+                "col": "Death (16-20)",
+                "value": 62,
+                "extra": "Ishan Kishan in Death (16-20)"
+              },
+              {
+                "row": "Abhishek Sharma",
+                "col": "PP (1-6)",
+                "value": 369,
+                "extra": "Abhishek Sharma in Powerplay (1-6)"
+              },
+              {
+                "row": "Abhishek Sharma",
+                "col": "Mid (7-15)",
+                "value": 174,
+                "extra": "Abhishek Sharma in Middle (7-15)"
+              },
+              {
+                "row": "Abhishek Sharma",
+                "col": "Death (16-20)",
+                "value": 20,
+                "extra": "Abhishek Sharma in Death (16-20)"
+              },
+              {
+                "row": "Travis Head",
+                "col": "PP (1-6)",
+                "value": 337,
+                "extra": "Travis Head in Powerplay (1-6)"
+              },
+              {
+                "row": "Travis Head",
+                "col": "Mid (7-15)",
+                "value": 73,
+                "extra": "Travis Head in Middle (7-15)"
+              },
+              {
+                "row": "Travis Head",
+                "col": "Death (16-20)",
+                "value": 0,
+                "extra": "Travis Head in Death (16-20)"
+              },
+              {
+                "row": "Nitish Kumar Reddy",
+                "col": "PP (1-6)",
+                "value": 4,
+                "extra": "Nitish Kumar Reddy in Powerplay (1-6)"
+              },
+              {
+                "row": "Nitish Kumar Reddy",
+                "col": "Mid (7-15)",
+                "value": 162,
+                "extra": "Nitish Kumar Reddy in Middle (7-15)"
+              },
+              {
+                "row": "Nitish Kumar Reddy",
+                "col": "Death (16-20)",
+                "value": 136,
+                "extra": "Nitish Kumar Reddy in Death (16-20)"
+              },
+              {
+                "row": "Salil Arora",
+                "col": "PP (1-6)",
+                "value": 2,
+                "extra": "Salil Arora in Powerplay (1-6)"
+              },
+              {
+                "row": "Salil Arora",
+                "col": "Mid (7-15)",
+                "value": 66,
+                "extra": "Salil Arora in Middle (7-15)"
+              },
+              {
+                "row": "Salil Arora",
+                "col": "Death (16-20)",
+                "value": 88,
+                "extra": "Salil Arora in Death (16-20)"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2026_q8",
+          "question_number": 8,
+          "title": "Wickets by Bowler",
+          "insight": "Eshan Malinga topped the 2026 attack with 20 wickets (Econ 9.29).",
+          "chart": {
+            "type": "hbar",
+            "xLabel": "Wickets",
+            "yLabel": "Bowler",
+            "series": [
+              {
+                "label": "Eshan Malinga",
+                "value": 20,
+                "extra": "Econ 9.29 \u00b7 54 ov"
+              },
+              {
+                "label": "Sakib Hussain",
+                "value": 15,
+                "extra": "Econ 9.33 \u00b7 42 ov"
+              },
+              {
+                "label": "Praful Hinge",
+                "value": 14,
+                "extra": "Econ 11.65 \u00b7 26 ov"
+              },
+              {
+                "label": "Shivang Kumar",
+                "value": 9,
+                "extra": "Econ 9.61 \u00b7 38 ov"
+              },
+              {
+                "label": "Harsh Dubey",
+                "value": 8,
+                "extra": "Econ 10.27 \u00b7 22 ov"
+              },
+              {
+                "label": "Nitish Kumar Reddy",
+                "value": 8,
+                "extra": "Econ 10.42 \u00b7 31 ov"
+              },
+              {
+                "label": "Pat Cummins",
+                "value": 8,
+                "extra": "Econ 9.41 \u00b7 32 ov"
+              },
+              {
+                "label": "Jaydev Unadkat",
+                "value": 4,
+                "extra": "Econ 10.91 \u00b7 12 ov"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2026_q9",
+          "question_number": 9,
+          "title": "Bowling Wickets by Phase Heatmap",
+          "insight": "Pace strikes early in Powerplay and closes at the Death, while spinners control Middle overs.",
+          "chart": {
+            "type": "heatmap",
+            "rows": [
+              "Eshan Malinga",
+              "Sakib Hussain",
+              "Praful Hinge",
+              "Shivang Kumar",
+              "Harsh Dubey",
+              "Nitish Kumar Reddy"
+            ],
+            "cols": [
+              "PP (1-6)",
+              "Mid (7-15)",
+              "Death (16-20)"
+            ],
+            "cells": [
+              {
+                "row": "Eshan Malinga",
+                "col": "PP (1-6)",
+                "value": 5,
+                "extra": "Eshan Malinga wickets in Powerplay (1-6)"
+              },
+              {
+                "row": "Eshan Malinga",
+                "col": "Mid (7-15)",
+                "value": 7,
+                "extra": "Eshan Malinga wickets in Middle (7-15)"
+              },
+              {
+                "row": "Eshan Malinga",
+                "col": "Death (16-20)",
+                "value": 8,
+                "extra": "Eshan Malinga wickets in Death (16-20)"
+              },
+              {
+                "row": "Sakib Hussain",
+                "col": "PP (1-6)",
+                "value": 3,
+                "extra": "Sakib Hussain wickets in Powerplay (1-6)"
+              },
+              {
+                "row": "Sakib Hussain",
+                "col": "Mid (7-15)",
+                "value": 5,
+                "extra": "Sakib Hussain wickets in Middle (7-15)"
+              },
+              {
+                "row": "Sakib Hussain",
+                "col": "Death (16-20)",
+                "value": 7,
+                "extra": "Sakib Hussain wickets in Death (16-20)"
+              },
+              {
+                "row": "Praful Hinge",
+                "col": "PP (1-6)",
+                "value": 6,
+                "extra": "Praful Hinge wickets in Powerplay (1-6)"
+              },
+              {
+                "row": "Praful Hinge",
+                "col": "Mid (7-15)",
+                "value": 3,
+                "extra": "Praful Hinge wickets in Middle (7-15)"
+              },
+              {
+                "row": "Praful Hinge",
+                "col": "Death (16-20)",
+                "value": 5,
+                "extra": "Praful Hinge wickets in Death (16-20)"
+              },
+              {
+                "row": "Shivang Kumar",
+                "col": "PP (1-6)",
+                "value": 0,
+                "extra": "Shivang Kumar wickets in Powerplay (1-6)"
+              },
+              {
+                "row": "Shivang Kumar",
+                "col": "Mid (7-15)",
+                "value": 7,
+                "extra": "Shivang Kumar wickets in Middle (7-15)"
+              },
+              {
+                "row": "Shivang Kumar",
+                "col": "Death (16-20)",
+                "value": 2,
+                "extra": "Shivang Kumar wickets in Death (16-20)"
+              },
+              {
+                "row": "Harsh Dubey",
+                "col": "PP (1-6)",
+                "value": 1,
+                "extra": "Harsh Dubey wickets in Powerplay (1-6)"
+              },
+              {
+                "row": "Harsh Dubey",
+                "col": "Mid (7-15)",
+                "value": 2,
+                "extra": "Harsh Dubey wickets in Middle (7-15)"
+              },
+              {
+                "row": "Harsh Dubey",
+                "col": "Death (16-20)",
+                "value": 5,
+                "extra": "Harsh Dubey wickets in Death (16-20)"
+              },
+              {
+                "row": "Nitish Kumar Reddy",
+                "col": "PP (1-6)",
+                "value": 3,
+                "extra": "Nitish Kumar Reddy wickets in Powerplay (1-6)"
+              },
+              {
+                "row": "Nitish Kumar Reddy",
+                "col": "Mid (7-15)",
+                "value": 4,
+                "extra": "Nitish Kumar Reddy wickets in Middle (7-15)"
+              },
+              {
+                "row": "Nitish Kumar Reddy",
+                "col": "Death (16-20)",
+                "value": 1,
+                "extra": "Nitish Kumar Reddy wickets in Death (16-20)"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2026_q10",
+          "question_number": 10,
+          "title": "Fielding Impact (Catches & Run-Outs)",
+          "insight": "Heinrich Klaasen led the SRH fielding unit with 13 dismissals.",
+          "chart": {
+            "type": "hbar",
+            "xLabel": "Dismissals",
+            "yLabel": "Fielder",
+            "series": [
+              {
+                "label": "Heinrich Klaasen",
+                "value": 13,
+                "extra": "13 catches/run-outs"
+              },
+              {
+                "label": "Ishan Kishan",
+                "value": 10,
+                "extra": "10 catches/run-outs"
+              },
+              {
+                "label": "Nitish Kumar Reddy",
+                "value": 10,
+                "extra": "10 catches/run-outs"
+              },
+              {
+                "label": "Abhishek Sharma",
+                "value": 10,
+                "extra": "10 catches/run-outs"
+              },
+              {
+                "label": "Aniket Verma",
+                "value": 5,
+                "extra": "5 catches/run-outs"
+              },
+              {
+                "label": "Eshan Malinga",
+                "value": 5,
+                "extra": "5 catches/run-outs"
+              },
+              {
+                "label": "Harsh Dubey",
+                "value": 4,
+                "extra": "4 catches/run-outs"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2026_q13",
+          "question_number": 13,
+          "title": "Dot Ball % by Bowler (min 8 ov)",
+          "insight": "Praful Hinge squeezed batters best with 38.5% dot balls.",
+          "chart": {
+            "type": "hbar",
+            "xLabel": "Dot Ball %",
+            "yLabel": "Bowler",
+            "series": [
+              {
+                "label": "Praful Hinge",
+                "value": 38.5,
+                "extra": "60 dots / 156 balls"
+              },
+              {
+                "label": "Eshan Malinga",
+                "value": 35.0,
+                "extra": "114 dots / 326 balls"
+              },
+              {
+                "label": "Pat Cummins",
+                "value": 34.9,
+                "extra": "67 dots / 192 balls"
+              },
+              {
+                "label": "Sakib Hussain",
+                "value": 34.1,
+                "extra": "86 dots / 252 balls"
+              },
+              {
+                "label": "Nitish Kumar Reddy",
+                "value": 29.0,
+                "extra": "54 dots / 186 balls"
+              },
+              {
+                "label": "Harsh Dubey",
+                "value": 27.3,
+                "extra": "36 dots / 132 balls"
+              },
+              {
+                "label": "Jaydev Unadkat",
+                "value": 27.3,
+                "extra": "21 dots / 77 balls"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2026_q14",
+          "question_number": 14,
+          "title": "Boundary % of Runs (min 80 runs)",
+          "insight": "Abhishek Sharma scored 81.3% of runs via 4s & 6s.",
+          "chart": {
+            "type": "hbar",
+            "xLabel": "Boundary %",
+            "yLabel": "Batter",
+            "series": [
+              {
+                "label": "Abhishek Sharma",
+                "value": 81.3,
+                "extra": "50x4, 43x6"
+              },
+              {
+                "label": "Travis Head",
+                "value": 78.5,
+                "extra": "46x4, 23x6"
+              },
+              {
+                "label": "Ishan Kishan",
+                "value": 71.5,
+                "extra": "60x4, 32x6"
+              },
+              {
+                "label": "Salil Arora",
+                "value": 70.5,
+                "extra": "11x4, 11x6"
+              },
+              {
+                "label": "Nitish Kumar Reddy",
+                "value": 66.9,
+                "extra": "19x4, 21x6"
+              },
+              {
+                "label": "Heinrich Klaasen",
+                "value": 60.6,
+                "extra": "48x4, 31x6"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2026_q15",
+          "question_number": 15,
+          "title": "Bowler Economy vs Wickets",
+          "insight": "Bottom-right quadrant shows high wicket-taking impact combined with controlled economy.",
+          "chart": {
+            "type": "scatter",
+            "xLabel": "Wickets",
+            "yLabel": "Economy Rate",
+            "points": [
+              {
+                "label": "Eshan Malinga",
+                "x": 20,
+                "y": 9.29,
+                "size": 326,
+                "extra": "20w \u00b7 Econ 9.29"
+              },
+              {
+                "label": "Sakib Hussain",
+                "x": 15,
+                "y": 9.33,
+                "size": 252,
+                "extra": "15w \u00b7 Econ 9.33"
+              },
+              {
+                "label": "Praful Hinge",
+                "x": 14,
+                "y": 11.65,
+                "size": 156,
+                "extra": "14w \u00b7 Econ 11.65"
+              },
+              {
+                "label": "Shivang Kumar",
+                "x": 9,
+                "y": 9.61,
+                "size": 233,
+                "extra": "9w \u00b7 Econ 9.61"
+              },
+              {
+                "label": "Harsh Dubey",
+                "x": 8,
+                "y": 10.27,
+                "size": 132,
+                "extra": "8w \u00b7 Econ 10.27"
+              },
+              {
+                "label": "Nitish Kumar Reddy",
+                "x": 8,
+                "y": 10.42,
+                "size": 186,
+                "extra": "8w \u00b7 Econ 10.42"
+              },
+              {
+                "label": "Pat Cummins",
+                "x": 8,
+                "y": 9.41,
+                "size": 192,
+                "extra": "8w \u00b7 Econ 9.41"
+              },
+              {
+                "label": "Jaydev Unadkat",
+                "x": 4,
+                "y": 10.91,
+                "size": 77,
+                "extra": "4w \u00b7 Econ 10.91"
+              },
+              {
+                "label": "David Payne",
+                "x": 2,
+                "y": 14.0,
+                "size": 30,
+                "extra": "2w \u00b7 Econ 14.00"
+              },
+              {
+                "label": "Harshal Patel",
+                "x": 1,
+                "y": 10.57,
+                "size": 84,
+                "extra": "1w \u00b7 Econ 10.57"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2026_q16",
+          "question_number": 16,
+          "title": "Average Runs Scored Per Over (1\u201320)",
+          "insight": "Over 17 was SRH's most explosive over in 2026 (12.6 avg runs).",
+          "chart": {
+            "type": "line",
+            "xLabel": "Over",
+            "yLabel": "Avg Runs",
+            "series": [
+              {
+                "label": "Ov 1",
+                "value": 8.0,
+                "extra": "Over 1: 8.00 runs/ov"
+              },
+              {
+                "label": "Ov 2",
+                "value": 11.53,
+                "extra": "Over 2: 11.53 runs/ov"
+              },
+              {
+                "label": "Ov 3",
+                "value": 12.13,
+                "extra": "Over 3: 12.13 runs/ov"
+              },
+              {
+                "label": "Ov 4",
+                "value": 9.73,
+                "extra": "Over 4: 9.73 runs/ov"
+              },
+              {
+                "label": "Ov 5",
+                "value": 12.53,
+                "extra": "Over 5: 12.53 runs/ov"
+              },
+              {
+                "label": "Ov 6",
+                "value": 12.4,
+                "extra": "Over 6: 12.40 runs/ov"
+              },
+              {
+                "label": "Ov 7",
+                "value": 9.87,
+                "extra": "Over 7: 9.87 runs/ov"
+              },
+              {
+                "label": "Ov 8",
+                "value": 9.27,
+                "extra": "Over 8: 9.27 runs/ov"
+              },
+              {
+                "label": "Ov 9",
+                "value": 9.33,
+                "extra": "Over 9: 9.33 runs/ov"
+              },
+              {
+                "label": "Ov 10",
+                "value": 8.93,
+                "extra": "Over 10: 8.93 runs/ov"
+              },
+              {
+                "label": "Ov 11",
+                "value": 11.47,
+                "extra": "Over 11: 11.47 runs/ov"
+              },
+              {
+                "label": "Ov 12",
+                "value": 10.6,
+                "extra": "Over 12: 10.60 runs/ov"
+              },
+              {
+                "label": "Ov 13",
+                "value": 10.47,
+                "extra": "Over 13: 10.47 runs/ov"
+              },
+              {
+                "label": "Ov 14",
+                "value": 10.53,
+                "extra": "Over 14: 10.53 runs/ov"
+              },
+              {
+                "label": "Ov 15",
+                "value": 10.27,
+                "extra": "Over 15: 10.27 runs/ov"
+              },
+              {
+                "label": "Ov 16",
+                "value": 9.29,
+                "extra": "Over 16: 9.29 runs/ov"
+              },
+              {
+                "label": "Ov 17",
+                "value": 12.57,
+                "extra": "Over 17: 12.57 runs/ov"
+              },
+              {
+                "label": "Ov 18",
+                "value": 10.86,
+                "extra": "Over 18: 10.86 runs/ov"
+              },
+              {
+                "label": "Ov 19",
+                "value": 9.0,
+                "extra": "Over 19: 9.00 runs/ov"
+              },
+              {
+                "label": "Ov 20",
+                "value": 10.1,
+                "extra": "Over 20: 10.10 runs/ov"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2026_q18",
+          "question_number": 18,
+          "title": "Death Overs Finishers (Overs 16\u201320)",
+          "insight": "Heinrich Klaasen led SRH at the death with 185 runs at SR 177.9.",
+          "chart": {
+            "type": "hbar",
+            "xLabel": "Death Runs",
+            "yLabel": "Batter",
+            "series": [
+              {
+                "label": "Heinrich Klaasen",
+                "value": 185,
+                "extra": "SR 177.9 (104b)"
+              },
+              {
+                "label": "Nitish Kumar Reddy",
+                "value": 136,
+                "extra": "SR 215.9 (63b)"
+              },
+              {
+                "label": "Salil Arora",
+                "value": 88,
+                "extra": "SR 183.3 (48b)"
+              },
+              {
+                "label": "Aniket Verma",
+                "value": 63,
+                "extra": "SR 190.9 (33b)"
+              },
+              {
+                "label": "Ishan Kishan",
+                "value": 62,
+                "extra": "SR 193.8 (32b)"
+              },
+              {
+                "label": "Shivang Kumar",
+                "value": 41,
+                "extra": "SR 141.4 (29b)"
+              },
+              {
+                "label": "Abhishek Sharma",
+                "value": 20,
+                "extra": "SR 117.6 (17b)"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2026_q19",
+          "question_number": 19,
+          "title": "Six-Hitters Leaderboard (2026)",
+          "insight": "SRH smashed 171 sixes in 2026, led by Abhishek Sharma (43 sixes).",
+          "chart": {
+            "type": "hbar",
+            "xLabel": "Sixes",
+            "yLabel": "Batter",
+            "series": [
+              {
+                "label": "Abhishek Sharma",
+                "value": 43,
+                "extra": "50 fours \u00b7 563 runs"
+              },
+              {
+                "label": "Ishan Kishan",
+                "value": 32,
+                "extra": "60 fours \u00b7 604 runs"
+              },
+              {
+                "label": "Heinrich Klaasen",
+                "value": 31,
+                "extra": "48 fours \u00b7 624 runs"
+              },
+              {
+                "label": "Travis Head",
+                "value": 23,
+                "extra": "46 fours \u00b7 410 runs"
+              },
+              {
+                "label": "Nitish Kumar Reddy",
+                "value": 21,
+                "extra": "19 fours \u00b7 302 runs"
+              },
+              {
+                "label": "Salil Arora",
+                "value": 11,
+                "extra": "11 fours \u00b7 156 runs"
+              },
+              {
+                "label": "Aniket Verma",
+                "value": 5,
+                "extra": "6 fours \u00b7 79 runs"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2026_q20",
+          "question_number": 20,
+          "title": "SRH Match Totals Across 2026",
+          "insight": "SRH posted 253 high vs RCB and crossed 200+ in 9 matches.",
+          "chart": {
+            "type": "hbar",
+            "xLabel": "SRH Score",
+            "yLabel": "Match",
+            "series": [
+              {
+                "label": "M1 vs RCB (Mar 28)",
+                "value": 203,
+                "extra": "Mar 28, 2026 \u00b7 TIED (203 vs 203)"
+              },
+              {
+                "label": "M2 vs KKR (Apr 02)",
+                "value": 226,
+                "extra": "Apr 2, 2026 \u00b7 WON (226 vs 160)"
+              },
+              {
+                "label": "M3 vs LSG (Apr 05)",
+                "value": 156,
+                "extra": "Apr 5, 2026 \u00b7 LOST (156 vs 160)"
+              },
+              {
+                "label": "M4 vs PBKS (Apr 11)",
+                "value": 216,
+                "extra": "Apr 11, 2026 \u00b7 LOST (216 vs 223)"
+              },
+              {
+                "label": "M5 vs RR (Apr 13)",
+                "value": 214,
+                "extra": "Apr 13, 2026 \u00b7 WON (214 vs 159)"
+              },
+              {
+                "label": "M6 vs CSK (Apr 18)",
+                "value": 194,
+                "extra": "Apr 18, 2026 \u00b7 WON (194 vs 183)"
+              },
+              {
+                "label": "M7 vs DC (Apr 21)",
+                "value": 242,
+                "extra": "Apr 21, 2026 \u00b7 WON (242 vs 193)"
+              },
+              {
+                "label": "M8 vs RR (Apr 25)",
+                "value": 229,
+                "extra": "Apr 25, 2026 \u00b7 WON (229 vs 227)"
+              },
+              {
+                "label": "M9 vs MI (Apr 29)",
+                "value": 245,
+                "extra": "Apr 29, 2026 \u00b7 WON (245 vs 243)"
+              },
+              {
+                "label": "M10 vs KKR (May 03)",
+                "value": 165,
+                "extra": "May 3, 2026 \u00b7 LOST (165 vs 169)"
+              },
+              {
+                "label": "M11 vs PBKS (May 06)",
+                "value": 235,
+                "extra": "May 6, 2026 \u00b7 WON (235 vs 201)"
+              },
+              {
+                "label": "M12 vs GT (May 12)",
+                "value": 86,
+                "extra": "May 12, 2026 \u00b7 LOST (86 vs 166)"
+              },
+              {
+                "label": "M13 vs CSK (May 18)",
+                "value": 181,
+                "extra": "May 18, 2026 \u00b7 WON (181 vs 179)"
+              },
+              {
+                "label": "M14 vs RCB (May 22)",
+                "value": 253,
+                "extra": "May 22, 2026 \u00b7 WON (253 vs 200)"
+              },
+              {
+                "label": "M15 vs RR (May 27)",
+                "value": 196,
+                "extra": "May 27, 2026 \u00b7 LOST (196 vs 243)"
+              }
+            ]
+          }
+        }
+      ],
+      "moments": [
+        {
+          "id": "2026_m1",
+          "title": "Abhishek Sharma\u2019s 135* masterclass vs DC",
+          "date": "Apr 21",
+          "opponent": "DC",
+          "highlight": "Smashed 135* off 68 (47-ball ton, 10x4, 10x6) carrying his bat till the 20th over to power 242/2 and a 47-run win.",
+          "image": "/srh-moments/2026_m1.jpg"
+        },
+        {
+          "id": "2026_m2",
+          "title": "Double-debutant carnage vs RR",
+          "date": "Apr 13",
+          "opponent": "RR",
+          "highlight": "Defending 216/6 (Kishan 91), debutants Praful Hinge & Sakib Hussain took 4 wickets each (Hinge 3 in 1 over) for a 57-run win.",
+          "image": "/srh-moments/2026_m2.jpg"
+        },
+        {
+          "id": "2026_m3",
+          "title": "Chasing 244 at Wankhede vs MI",
+          "date": "Apr 29",
+          "opponent": "MI",
+          "highlight": "4th-highest IPL chase: hunted 244 in 18.4 ov for SRH's 100th IPL win (Head-Abhishek 129 off 52, Klaasen 65* off 30, 32 sixes in game).",
+          "image": "/srh-moments/2026_m3.jpg"
+        },
+        {
+          "id": "2026_m4",
+          "title": "First-ever IPL season double over CSK",
+          "date": "May 18",
+          "opponent": "CSK",
+          "highlight": "After a 10-run home win (Abhishek 15-ball 50), Cummins (3/28) & Kishan (70) sealed a chase of 181 at Chepauk to clinch playoffs.",
+          "image": "/srh-moments/2026_m4.jpg"
+        },
+        {
+          "id": "2026_m5",
+          "title": "5-match winning streak & topping the table vs PBKS",
+          "date": "May 6",
+          "opponent": "PBKS",
+          "highlight": "After losing 3 of first 4, roared back with 5 straight wins; Klaasen (69) & Kishan (55) hit 235/4 for a 33-run win.",
+          "image": "/srh-moments/2026_m5.jpg"
+        },
+        {
+          "id": "2026_m6",
+          "title": "Record 9th 200+ total in a season vs RCB",
+          "date": "May 22",
+          "opponent": "RCB",
+          "highlight": "Fifties from Abhishek (56 off 22), Kishan (79), & Klaasen (51, 27 off 1 Hazlewood over) lifted SRH to 255/4.",
+          "image": "/srh-moments/2026_m6.jpg"
+        }
+      ]
+    },
+    "2025": {
+      "standings": {
+        "rank": "6th",
+        "record": "14-6-7-1",
+        "points": 13,
+        "nrr": "-0.241",
+        "finish": "Did Not Qualify"
+      },
+      "intro": "SRH's 2025 campaign delivered fireworks\u2014including 286/6 in the opener, a historic 246 chase powered by Abhishek Sharma's 141*, and a maiden Chepauk win\u2014but inconsistent bowling saw them finish 6th (13 pts) and miss the playoffs.",
+      "kpis": {
+        "season": "2025",
+        "matches": 14,
+        "wins": 6,
+        "total_runs": 2516,
+        "bat_runs": 2379,
+        "sixes": 120,
+        "fours": 219,
+        "wickets": 88,
+        "highest_total": "285/6 vs RR",
+        "top_batter": {
+          "name": "Heinrich Klaasen",
+          "runs": 487,
+          "sixes": 25
+        },
+        "top_bowler": {
+          "name": "Harshal Patel",
+          "wickets": 16
+        }
+      },
+      "matches": [
+        {
+          "match_no": 1,
+          "date": "Mar 23, 2025",
+          "opponent": "RR",
+          "venue": "Rajiv Gandhi International Stadium, Hyderabad",
+          "srh_runs": 285,
+          "opp_runs": 242,
+          "outcome": "W"
+        },
+        {
+          "match_no": 2,
+          "date": "Mar 27, 2025",
+          "opponent": "LSG",
+          "venue": "Rajiv Gandhi International Stadium, Hyderabad",
+          "srh_runs": 188,
+          "opp_runs": 192,
+          "outcome": "L"
+        },
+        {
+          "match_no": 3,
+          "date": "Mar 30, 2025",
+          "opponent": "DC",
+          "venue": "Dr. Y.S. Rajasekhara Reddy ACA-VDCA Cricket Stadium, Visakhapatnam",
+          "srh_runs": 163,
+          "opp_runs": 166,
+          "outcome": "L"
+        },
+        {
+          "match_no": 4,
+          "date": "Apr 03, 2025",
+          "opponent": "KKR",
+          "venue": "Eden Gardens, Kolkata",
+          "srh_runs": 120,
+          "opp_runs": 200,
+          "outcome": "L"
+        },
+        {
+          "match_no": 5,
+          "date": "Apr 06, 2025",
+          "opponent": "GT",
+          "venue": "Rajiv Gandhi International Stadium, Hyderabad",
+          "srh_runs": 152,
+          "opp_runs": 153,
+          "outcome": "L"
+        },
+        {
+          "match_no": 6,
+          "date": "Apr 12, 2025",
+          "opponent": "PBKS",
+          "venue": "Rajiv Gandhi International Stadium, Hyderabad",
+          "srh_runs": 247,
+          "opp_runs": 245,
+          "outcome": "W"
+        },
+        {
+          "match_no": 7,
+          "date": "Apr 17, 2025",
+          "opponent": "MI",
+          "venue": "Wankhede Stadium, Mumbai",
+          "srh_runs": 162,
+          "opp_runs": 166,
+          "outcome": "L"
+        },
+        {
+          "match_no": 8,
+          "date": "Apr 23, 2025",
+          "opponent": "MI",
+          "venue": "Rajiv Gandhi International Stadium, Hyderabad",
+          "srh_runs": 143,
+          "opp_runs": 146,
+          "outcome": "L"
+        },
+        {
+          "match_no": 9,
+          "date": "Apr 25, 2025",
+          "opponent": "CSK",
+          "venue": "MA Chidambaram Stadium, Chennai",
+          "srh_runs": 155,
+          "opp_runs": 154,
+          "outcome": "W"
+        },
+        {
+          "match_no": 10,
+          "date": "May 02, 2025",
+          "opponent": "GT",
+          "venue": "Narendra Modi Stadium, Ahmedabad",
+          "srh_runs": 186,
+          "opp_runs": 224,
+          "outcome": "L"
+        },
+        {
+          "match_no": 11,
+          "date": "May 05, 2025",
+          "opponent": "DC",
+          "venue": "Rajiv Gandhi International Stadium, Hyderabad",
+          "srh_runs": 0,
+          "opp_runs": 133,
+          "outcome": "NR"
+        },
+        {
+          "match_no": 12,
+          "date": "May 19, 2025",
+          "opponent": "LSG",
+          "venue": "Bharat Ratna Shri Atal Bihari Vajpayee Ekana Cricket Stadium, Lucknow",
+          "srh_runs": 207,
+          "opp_runs": 204,
+          "outcome": "W"
+        },
+        {
+          "match_no": 13,
+          "date": "May 23, 2025",
+          "opponent": "RCB",
+          "venue": "Bharat Ratna Shri Atal Bihari Vajpayee Ekana Cricket Stadium, Lucknow",
+          "srh_runs": 231,
+          "opp_runs": 189,
+          "outcome": "W"
+        },
+        {
+          "match_no": 14,
+          "date": "May 25, 2025",
+          "opponent": "KKR",
+          "venue": "Arun Jaitley Stadium, Delhi",
+          "srh_runs": 277,
+          "opp_runs": 168,
+          "outcome": "W"
+        }
+      ],
+      "stats": [
+        {
+          "id": "2025_q1",
+          "question_number": 1,
+          "title": "Top Run-Scorers & Strike Rates (2025)",
+          "insight": "Heinrich Klaasen led SRH 2025 with 487 runs at SR 172.7.",
+          "chart": {
+            "type": "hbar",
+            "xLabel": "Runs",
+            "yLabel": "Batter",
+            "series": [
+              {
+                "label": "Heinrich Klaasen",
+                "value": 487,
+                "extra": "SR 172.7 \u00b7 25 6s \u00b7 42 4s"
+              },
+              {
+                "label": "Abhishek Sharma",
+                "value": 439,
+                "extra": "SR 193.4 \u00b7 28 6s \u00b7 46 4s"
+              },
+              {
+                "label": "Travis Head",
+                "value": 374,
+                "extra": "SR 162.6 \u00b7 15 6s \u00b7 50 4s"
+              },
+              {
+                "label": "Ishan Kishan",
+                "value": 354,
+                "extra": "SR 152.6 \u00b7 15 6s \u00b7 33 4s"
+              },
+              {
+                "label": "Aniket Verma",
+                "value": 236,
+                "extra": "SR 166.2 \u00b7 20 6s \u00b7 12 4s"
+              },
+              {
+                "label": "Nitish Kumar Reddy",
+                "value": 182,
+                "extra": "SR 119.0 \u00b7 4 6s \u00b7 16 4s"
+              },
+              {
+                "label": "Pat Cummins",
+                "value": 97,
+                "extra": "SR 167.2 \u00b7 7 6s \u00b7 6 4s"
+              },
+              {
+                "label": "Kamindu Mendis",
+                "value": 93,
+                "extra": "SR 132.9 \u00b7 2 6s \u00b7 7 4s"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2025_q2",
+          "question_number": 2,
+          "title": "Runs Contribution Share (Donut)",
+          "insight": "Top 5 batters supplied 79.4% of SRH's 2379 bat runs in 2025.",
+          "chart": {
+            "type": "donut",
+            "series": [
+              {
+                "label": "Heinrich Klaasen",
+                "value": 487,
+                "extra": "20.5% of bat runs"
+              },
+              {
+                "label": "Abhishek Sharma",
+                "value": 439,
+                "extra": "18.5% of bat runs"
+              },
+              {
+                "label": "Travis Head",
+                "value": 374,
+                "extra": "15.7% of bat runs"
+              },
+              {
+                "label": "Ishan Kishan",
+                "value": 354,
+                "extra": "14.9% of bat runs"
+              },
+              {
+                "label": "Aniket Verma",
+                "value": 236,
+                "extra": "9.9% of bat runs"
+              },
+              {
+                "label": "Rest of Squad",
+                "value": 489,
+                "extra": "20.6% of bat runs"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2025_q3",
+          "question_number": 3,
+          "title": "Strike Rate vs Batting Average",
+          "insight": "Abhishek Sharma set the tempo (SR 193.4) among SRH's 2025 batting core.",
+          "chart": {
+            "type": "scatter",
+            "xLabel": "Batting Average",
+            "yLabel": "Strike Rate",
+            "points": [
+              {
+                "label": "Heinrich Klaasen",
+                "x": 44.3,
+                "y": 172.7,
+                "size": 487,
+                "extra": "487 runs (282b)"
+              },
+              {
+                "label": "Abhishek Sharma",
+                "x": 33.8,
+                "y": 193.4,
+                "size": 439,
+                "extra": "439 runs (227b)"
+              },
+              {
+                "label": "Travis Head",
+                "x": 31.2,
+                "y": 162.6,
+                "size": 374,
+                "extra": "374 runs (230b)"
+              },
+              {
+                "label": "Ishan Kishan",
+                "x": 35.4,
+                "y": 152.6,
+                "size": 354,
+                "extra": "354 runs (232b)"
+              },
+              {
+                "label": "Aniket Verma",
+                "x": 26.2,
+                "y": 166.2,
+                "size": 236,
+                "extra": "236 runs (142b)"
+              },
+              {
+                "label": "Nitish Kumar Reddy",
+                "x": 22.8,
+                "y": 119.0,
+                "size": 182,
+                "extra": "182 runs (153b)"
+              },
+              {
+                "label": "Pat Cummins",
+                "x": 24.2,
+                "y": 167.2,
+                "size": 97,
+                "extra": "97 runs (58b)"
+              },
+              {
+                "label": "Kamindu Mendis",
+                "x": 23.2,
+                "y": 132.9,
+                "size": 93,
+                "extra": "93 runs (70b)"
+              },
+              {
+                "label": "Abhinav Manohar",
+                "x": 12.2,
+                "y": 100.0,
+                "size": 61,
+                "extra": "61 runs (61b)"
+              },
+              {
+                "label": "Harshal Patel",
+                "x": 10.5,
+                "y": 80.8,
+                "size": 21,
+                "extra": "21 runs (26b)"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2025_q4",
+          "question_number": 4,
+          "title": "Runs in SRH Wins Only",
+          "insight": "Ishan Kishan (317 runs) powered SRH's 6 victories.",
+          "chart": {
+            "type": "hbar",
+            "xLabel": "Runs in Wins",
+            "yLabel": "Batter",
+            "series": [
+              {
+                "label": "Ishan Kishan",
+                "value": 317,
+                "extra": "In 6 wins"
+              },
+              {
+                "label": "Abhishek Sharma",
+                "value": 290,
+                "extra": "In 6 wins"
+              },
+              {
+                "label": "Travis Head",
+                "value": 245,
+                "extra": "In 6 wins"
+              },
+              {
+                "label": "Heinrich Klaasen",
+                "value": 238,
+                "extra": "In 6 wins"
+              },
+              {
+                "label": "Aniket Verma",
+                "value": 69,
+                "extra": "In 6 wins"
+              },
+              {
+                "label": "Kamindu Mendis",
+                "value": 65,
+                "extra": "In 6 wins"
+              },
+              {
+                "label": "Nitish Kumar Reddy",
+                "value": 58,
+                "extra": "In 6 wins"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2025_q6",
+          "question_number": 6,
+          "title": "Batter Runs by Phase Heatmap",
+          "insight": "Phase split for SRH's top 6 run-getters in 2025 across Powerplay, Middle, and Death overs.",
+          "chart": {
+            "type": "heatmap",
+            "rows": [
+              "Heinrich Klaasen",
+              "Abhishek Sharma",
+              "Travis Head",
+              "Ishan Kishan",
+              "Aniket Verma",
+              "Nitish Kumar Reddy"
+            ],
+            "cols": [
+              "PP (1-6)",
+              "Mid (7-15)",
+              "Death (16-20)"
+            ],
+            "cells": [
+              {
+                "row": "Heinrich Klaasen",
+                "col": "PP (1-6)",
+                "value": 27,
+                "extra": "Heinrich Klaasen in Powerplay (1-6)"
+              },
+              {
+                "row": "Heinrich Klaasen",
+                "col": "Mid (7-15)",
+                "value": 310,
+                "extra": "Heinrich Klaasen in Middle (7-15)"
+              },
+              {
+                "row": "Heinrich Klaasen",
+                "col": "Death (16-20)",
+                "value": 150,
+                "extra": "Heinrich Klaasen in Death (16-20)"
+              },
+              {
+                "row": "Abhishek Sharma",
+                "col": "PP (1-6)",
+                "value": 260,
+                "extra": "Abhishek Sharma in Powerplay (1-6)"
+              },
+              {
+                "row": "Abhishek Sharma",
+                "col": "Mid (7-15)",
+                "value": 163,
+                "extra": "Abhishek Sharma in Middle (7-15)"
+              },
+              {
+                "row": "Abhishek Sharma",
+                "col": "Death (16-20)",
+                "value": 16,
+                "extra": "Abhishek Sharma in Death (16-20)"
+              },
+              {
+                "row": "Travis Head",
+                "col": "PP (1-6)",
+                "value": 261,
+                "extra": "Travis Head in Powerplay (1-6)"
+              },
+              {
+                "row": "Travis Head",
+                "col": "Mid (7-15)",
+                "value": 113,
+                "extra": "Travis Head in Middle (7-15)"
+              },
+              {
+                "row": "Travis Head",
+                "col": "Death (16-20)",
+                "value": 0,
+                "extra": "Travis Head in Death (16-20)"
+              },
+              {
+                "row": "Ishan Kishan",
+                "col": "PP (1-6)",
+                "value": 86,
+                "extra": "Ishan Kishan in Powerplay (1-6)"
+              },
+              {
+                "row": "Ishan Kishan",
+                "col": "Mid (7-15)",
+                "value": 169,
+                "extra": "Ishan Kishan in Middle (7-15)"
+              },
+              {
+                "row": "Ishan Kishan",
+                "col": "Death (16-20)",
+                "value": 99,
+                "extra": "Ishan Kishan in Death (16-20)"
+              },
+              {
+                "row": "Aniket Verma",
+                "col": "PP (1-6)",
+                "value": 17,
+                "extra": "Aniket Verma in Powerplay (1-6)"
+              },
+              {
+                "row": "Aniket Verma",
+                "col": "Mid (7-15)",
+                "value": 139,
+                "extra": "Aniket Verma in Middle (7-15)"
+              },
+              {
+                "row": "Aniket Verma",
+                "col": "Death (16-20)",
+                "value": 80,
+                "extra": "Aniket Verma in Death (16-20)"
+              },
+              {
+                "row": "Nitish Kumar Reddy",
+                "col": "PP (1-6)",
+                "value": 34,
+                "extra": "Nitish Kumar Reddy in Powerplay (1-6)"
+              },
+              {
+                "row": "Nitish Kumar Reddy",
+                "col": "Mid (7-15)",
+                "value": 101,
+                "extra": "Nitish Kumar Reddy in Middle (7-15)"
+              },
+              {
+                "row": "Nitish Kumar Reddy",
+                "col": "Death (16-20)",
+                "value": 47,
+                "extra": "Nitish Kumar Reddy in Death (16-20)"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2025_q8",
+          "question_number": 8,
+          "title": "Wickets by Bowler",
+          "insight": "Harshal Patel topped the 2025 attack with 16 wickets (Econ 9.67).",
+          "chart": {
+            "type": "hbar",
+            "xLabel": "Wickets",
+            "yLabel": "Bowler",
+            "series": [
+              {
+                "label": "Harshal Patel",
+                "value": 16,
+                "extra": "Econ 9.67 \u00b7 43 ov"
+              },
+              {
+                "label": "Pat Cummins",
+                "value": 16,
+                "extra": "Econ 9.06 \u00b7 49 ov"
+              },
+              {
+                "label": "Eshan Malinga",
+                "value": 13,
+                "extra": "Econ 8.92 \u00b7 26 ov"
+              },
+              {
+                "label": "Jaydev Unadkat",
+                "value": 11,
+                "extra": "Econ 7.34 \u00b7 23 ov"
+              },
+              {
+                "label": "Mohammed Shami",
+                "value": 6,
+                "extra": "Econ 11.10 \u00b7 30 ov"
+              },
+              {
+                "label": "Zeeshan Ansari",
+                "value": 6,
+                "extra": "Econ 9.84 \u00b7 33 ov"
+              },
+              {
+                "label": "Harsh Dubey",
+                "value": 5,
+                "extra": "Econ 9.80 \u00b7 10 ov"
+              },
+              {
+                "label": "Adam Zampa",
+                "value": 2,
+                "extra": "Econ 11.75 \u00b7 8 ov"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2025_q9",
+          "question_number": 9,
+          "title": "Bowling Wickets by Phase Heatmap",
+          "insight": "Pace strikes early in Powerplay and closes at the Death, while spinners control Middle overs.",
+          "chart": {
+            "type": "heatmap",
+            "rows": [
+              "Harshal Patel",
+              "Pat Cummins",
+              "Eshan Malinga",
+              "Jaydev Unadkat",
+              "Mohammed Shami",
+              "Zeeshan Ansari"
+            ],
+            "cols": [
+              "PP (1-6)",
+              "Mid (7-15)",
+              "Death (16-20)"
+            ],
+            "cells": [
+              {
+                "row": "Harshal Patel",
+                "col": "PP (1-6)",
+                "value": 3,
+                "extra": "Harshal Patel wickets in Powerplay (1-6)"
+              },
+              {
+                "row": "Harshal Patel",
+                "col": "Mid (7-15)",
+                "value": 5,
+                "extra": "Harshal Patel wickets in Middle (7-15)"
+              },
+              {
+                "row": "Harshal Patel",
+                "col": "Death (16-20)",
+                "value": 8,
+                "extra": "Harshal Patel wickets in Death (16-20)"
+              },
+              {
+                "row": "Pat Cummins",
+                "col": "PP (1-6)",
+                "value": 7,
+                "extra": "Pat Cummins wickets in Powerplay (1-6)"
+              },
+              {
+                "row": "Pat Cummins",
+                "col": "Mid (7-15)",
+                "value": 5,
+                "extra": "Pat Cummins wickets in Middle (7-15)"
+              },
+              {
+                "row": "Pat Cummins",
+                "col": "Death (16-20)",
+                "value": 4,
+                "extra": "Pat Cummins wickets in Death (16-20)"
+              },
+              {
+                "row": "Eshan Malinga",
+                "col": "PP (1-6)",
+                "value": 0,
+                "extra": "Eshan Malinga wickets in Powerplay (1-6)"
+              },
+              {
+                "row": "Eshan Malinga",
+                "col": "Mid (7-15)",
+                "value": 6,
+                "extra": "Eshan Malinga wickets in Middle (7-15)"
+              },
+              {
+                "row": "Eshan Malinga",
+                "col": "Death (16-20)",
+                "value": 7,
+                "extra": "Eshan Malinga wickets in Death (16-20)"
+              },
+              {
+                "row": "Jaydev Unadkat",
+                "col": "PP (1-6)",
+                "value": 3,
+                "extra": "Jaydev Unadkat wickets in Powerplay (1-6)"
+              },
+              {
+                "row": "Jaydev Unadkat",
+                "col": "Mid (7-15)",
+                "value": 2,
+                "extra": "Jaydev Unadkat wickets in Middle (7-15)"
+              },
+              {
+                "row": "Jaydev Unadkat",
+                "col": "Death (16-20)",
+                "value": 6,
+                "extra": "Jaydev Unadkat wickets in Death (16-20)"
+              },
+              {
+                "row": "Mohammed Shami",
+                "col": "PP (1-6)",
+                "value": 5,
+                "extra": "Mohammed Shami wickets in Powerplay (1-6)"
+              },
+              {
+                "row": "Mohammed Shami",
+                "col": "Mid (7-15)",
+                "value": 1,
+                "extra": "Mohammed Shami wickets in Middle (7-15)"
+              },
+              {
+                "row": "Mohammed Shami",
+                "col": "Death (16-20)",
+                "value": 0,
+                "extra": "Mohammed Shami wickets in Death (16-20)"
+              },
+              {
+                "row": "Zeeshan Ansari",
+                "col": "PP (1-6)",
+                "value": 0,
+                "extra": "Zeeshan Ansari wickets in Powerplay (1-6)"
+              },
+              {
+                "row": "Zeeshan Ansari",
+                "col": "Mid (7-15)",
+                "value": 6,
+                "extra": "Zeeshan Ansari wickets in Middle (7-15)"
+              },
+              {
+                "row": "Zeeshan Ansari",
+                "col": "Death (16-20)",
+                "value": 0,
+                "extra": "Zeeshan Ansari wickets in Death (16-20)"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2025_q10",
+          "question_number": 10,
+          "title": "Fielding Impact (Catches & Run-Outs)",
+          "insight": "Ishan Kishan led the SRH fielding unit with 8 dismissals.",
+          "chart": {
+            "type": "hbar",
+            "xLabel": "Dismissals",
+            "yLabel": "Fielder",
+            "series": [
+              {
+                "label": "Ishan Kishan",
+                "value": 8,
+                "extra": "8 catches/run-outs"
+              },
+              {
+                "label": "Abhishek Sharma",
+                "value": 8,
+                "extra": "8 catches/run-outs"
+              },
+              {
+                "label": "Heinrich Klaasen",
+                "value": 8,
+                "extra": "8 catches/run-outs"
+              },
+              {
+                "label": "Abhinav Manohar",
+                "value": 7,
+                "extra": "7 catches/run-outs"
+              },
+              {
+                "label": "Aniket Verma",
+                "value": 6,
+                "extra": "6 catches/run-outs"
+              },
+              {
+                "label": "Nitish Kumar Reddy",
+                "value": 6,
+                "extra": "6 catches/run-outs"
+              },
+              {
+                "label": "Pat Cummins",
+                "value": 5,
+                "extra": "5 catches/run-outs"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2025_q13",
+          "question_number": 13,
+          "title": "Dot Ball % by Bowler (min 8 ov)",
+          "insight": "Pat Cummins squeezed batters best with 37.2% dot balls.",
+          "chart": {
+            "type": "hbar",
+            "xLabel": "Dot Ball %",
+            "yLabel": "Bowler",
+            "series": [
+              {
+                "label": "Pat Cummins",
+                "value": 37.2,
+                "extra": "111 dots / 298 balls"
+              },
+              {
+                "label": "Jaydev Unadkat",
+                "value": 36.4,
+                "extra": "52 dots / 143 balls"
+              },
+              {
+                "label": "Simarjeet Singh",
+                "value": 33.3,
+                "extra": "20 dots / 60 balls"
+              },
+              {
+                "label": "Eshan Malinga",
+                "value": 33.1,
+                "extra": "53 dots / 160 balls"
+              },
+              {
+                "label": "Abhishek Sharma",
+                "value": 31.8,
+                "extra": "21 dots / 66 balls"
+              },
+              {
+                "label": "Harshal Patel",
+                "value": 31.2,
+                "extra": "82 dots / 263 balls"
+              },
+              {
+                "label": "Mohammed Shami",
+                "value": 30.6,
+                "extra": "55 dots / 180 balls"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2025_q14",
+          "question_number": 14,
+          "title": "Boundary % of Runs (min 80 runs)",
+          "insight": "Abhishek Sharma scored 80.2% of runs via 4s & 6s.",
+          "chart": {
+            "type": "hbar",
+            "xLabel": "Boundary %",
+            "yLabel": "Batter",
+            "series": [
+              {
+                "label": "Abhishek Sharma",
+                "value": 80.2,
+                "extra": "46x4, 28x6"
+              },
+              {
+                "label": "Travis Head",
+                "value": 77.5,
+                "extra": "50x4, 15x6"
+              },
+              {
+                "label": "Aniket Verma",
+                "value": 71.2,
+                "extra": "12x4, 20x6"
+              },
+              {
+                "label": "Pat Cummins",
+                "value": 68.0,
+                "extra": "6x4, 7x6"
+              },
+              {
+                "label": "Heinrich Klaasen",
+                "value": 65.3,
+                "extra": "42x4, 25x6"
+              },
+              {
+                "label": "Ishan Kishan",
+                "value": 62.7,
+                "extra": "33x4, 15x6"
+              },
+              {
+                "label": "Nitish Kumar Reddy",
+                "value": 48.4,
+                "extra": "16x4, 4x6"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2025_q15",
+          "question_number": 15,
+          "title": "Bowler Economy vs Wickets",
+          "insight": "Bottom-right quadrant shows high wicket-taking impact combined with controlled economy.",
+          "chart": {
+            "type": "scatter",
+            "xLabel": "Wickets",
+            "yLabel": "Economy Rate",
+            "points": [
+              {
+                "label": "Harshal Patel",
+                "x": 16,
+                "y": 9.67,
+                "size": 263,
+                "extra": "16w \u00b7 Econ 9.67"
+              },
+              {
+                "label": "Pat Cummins",
+                "x": 16,
+                "y": 9.06,
+                "size": 298,
+                "extra": "16w \u00b7 Econ 9.06"
+              },
+              {
+                "label": "Eshan Malinga",
+                "x": 13,
+                "y": 8.92,
+                "size": 160,
+                "extra": "13w \u00b7 Econ 8.92"
+              },
+              {
+                "label": "Jaydev Unadkat",
+                "x": 11,
+                "y": 7.34,
+                "size": 143,
+                "extra": "11w \u00b7 Econ 7.34"
+              },
+              {
+                "label": "Mohammed Shami",
+                "x": 6,
+                "y": 11.1,
+                "size": 180,
+                "extra": "6w \u00b7 Econ 11.10"
+              },
+              {
+                "label": "Zeeshan Ansari",
+                "x": 6,
+                "y": 9.84,
+                "size": 203,
+                "extra": "6w \u00b7 Econ 9.84"
+              },
+              {
+                "label": "Harsh Dubey",
+                "x": 5,
+                "y": 9.8,
+                "size": 60,
+                "extra": "5w \u00b7 Econ 9.80"
+              },
+              {
+                "label": "Adam Zampa",
+                "x": 2,
+                "y": 11.75,
+                "size": 48,
+                "extra": "2w \u00b7 Econ 11.75"
+              },
+              {
+                "label": "Kamindu Mendis",
+                "x": 2,
+                "y": 8.57,
+                "size": 42,
+                "extra": "2w \u00b7 Econ 8.57"
+              },
+              {
+                "label": "Nitish Kumar Reddy",
+                "x": 2,
+                "y": 9.4,
+                "size": 30,
+                "extra": "2w \u00b7 Econ 9.40"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2025_q16",
+          "question_number": 16,
+          "title": "Average Runs Scored Per Over (1\u201320)",
+          "insight": "Over 18 was SRH's most explosive over in 2025 (13.8 avg runs).",
+          "chart": {
+            "type": "line",
+            "xLabel": "Over",
+            "yLabel": "Avg Runs",
+            "series": [
+              {
+                "label": "Ov 1",
+                "value": 7.54,
+                "extra": "Over 1: 7.54 runs/ov"
+              },
+              {
+                "label": "Ov 2",
+                "value": 11.62,
+                "extra": "Over 2: 11.62 runs/ov"
+              },
+              {
+                "label": "Ov 3",
+                "value": 10.15,
+                "extra": "Over 3: 10.15 runs/ov"
+              },
+              {
+                "label": "Ov 4",
+                "value": 11.0,
+                "extra": "Over 4: 11.00 runs/ov"
+              },
+              {
+                "label": "Ov 5",
+                "value": 9.62,
+                "extra": "Over 5: 9.62 runs/ov"
+              },
+              {
+                "label": "Ov 6",
+                "value": 8.54,
+                "extra": "Over 6: 8.54 runs/ov"
+              },
+              {
+                "label": "Ov 7",
+                "value": 11.23,
+                "extra": "Over 7: 11.23 runs/ov"
+              },
+              {
+                "label": "Ov 8",
+                "value": 9.54,
+                "extra": "Over 8: 9.54 runs/ov"
+              },
+              {
+                "label": "Ov 9",
+                "value": 8.0,
+                "extra": "Over 9: 8.00 runs/ov"
+              },
+              {
+                "label": "Ov 10",
+                "value": 10.15,
+                "extra": "Over 10: 10.15 runs/ov"
+              },
+              {
+                "label": "Ov 11",
+                "value": 11.85,
+                "extra": "Over 11: 11.85 runs/ov"
+              },
+              {
+                "label": "Ov 12",
+                "value": 7.85,
+                "extra": "Over 12: 7.85 runs/ov"
+              },
+              {
+                "label": "Ov 13",
+                "value": 8.85,
+                "extra": "Over 13: 8.85 runs/ov"
+              },
+              {
+                "label": "Ov 14",
+                "value": 9.54,
+                "extra": "Over 14: 9.54 runs/ov"
+              },
+              {
+                "label": "Ov 15",
+                "value": 10.85,
+                "extra": "Over 15: 10.85 runs/ov"
+              },
+              {
+                "label": "Ov 16",
+                "value": 9.15,
+                "extra": "Over 16: 9.15 runs/ov"
+              },
+              {
+                "label": "Ov 17",
+                "value": 9.62,
+                "extra": "Over 17: 9.62 runs/ov"
+              },
+              {
+                "label": "Ov 18",
+                "value": 13.83,
+                "extra": "Over 18: 13.83 runs/ov"
+              },
+              {
+                "label": "Ov 19",
+                "value": 8.25,
+                "extra": "Over 19: 8.25 runs/ov"
+              },
+              {
+                "label": "Ov 20",
+                "value": 13.12,
+                "extra": "Over 20: 13.12 runs/ov"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2025_q18",
+          "question_number": 18,
+          "title": "Death Overs Finishers (Overs 16\u201320)",
+          "insight": "Heinrich Klaasen led SRH at the death with 150 runs at SR 214.3.",
+          "chart": {
+            "type": "hbar",
+            "xLabel": "Death Runs",
+            "yLabel": "Batter",
+            "series": [
+              {
+                "label": "Heinrich Klaasen",
+                "value": 150,
+                "extra": "SR 214.3 (70b)"
+              },
+              {
+                "label": "Ishan Kishan",
+                "value": 99,
+                "extra": "SR 210.6 (47b)"
+              },
+              {
+                "label": "Pat Cummins",
+                "value": 81,
+                "extra": "SR 218.9 (37b)"
+              },
+              {
+                "label": "Aniket Verma",
+                "value": 80,
+                "extra": "SR 181.8 (44b)"
+              },
+              {
+                "label": "Nitish Kumar Reddy",
+                "value": 47,
+                "extra": "SR 174.1 (27b)"
+              },
+              {
+                "label": "Abhinav Manohar",
+                "value": 43,
+                "extra": "SR 138.7 (31b)"
+              },
+              {
+                "label": "Kamindu Mendis",
+                "value": 27,
+                "extra": "SR 103.8 (26b)"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2025_q19",
+          "question_number": 19,
+          "title": "Six-Hitters Leaderboard (2025)",
+          "insight": "SRH smashed 120 sixes in 2025, led by Abhishek Sharma (28 sixes).",
+          "chart": {
+            "type": "hbar",
+            "xLabel": "Sixes",
+            "yLabel": "Batter",
+            "series": [
+              {
+                "label": "Abhishek Sharma",
+                "value": 28,
+                "extra": "46 fours \u00b7 439 runs"
+              },
+              {
+                "label": "Heinrich Klaasen",
+                "value": 25,
+                "extra": "42 fours \u00b7 487 runs"
+              },
+              {
+                "label": "Aniket Verma",
+                "value": 20,
+                "extra": "12 fours \u00b7 236 runs"
+              },
+              {
+                "label": "Ishan Kishan",
+                "value": 15,
+                "extra": "33 fours \u00b7 354 runs"
+              },
+              {
+                "label": "Travis Head",
+                "value": 15,
+                "extra": "50 fours \u00b7 374 runs"
+              },
+              {
+                "label": "Pat Cummins",
+                "value": 7,
+                "extra": "6 fours \u00b7 97 runs"
+              },
+              {
+                "label": "Abhinav Manohar",
+                "value": 4,
+                "extra": "2 fours \u00b7 61 runs"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2025_q20",
+          "question_number": 20,
+          "title": "SRH Match Totals Across 2025",
+          "insight": "SRH posted 285 high vs RR and crossed 200+ in 5 matches.",
+          "chart": {
+            "type": "hbar",
+            "xLabel": "SRH Score",
+            "yLabel": "Match",
+            "series": [
+              {
+                "label": "M1 vs RR (Mar 23)",
+                "value": 285,
+                "extra": "Mar 23, 2025 \u00b7 WON (285 vs 242)"
+              },
+              {
+                "label": "M2 vs LSG (Mar 27)",
+                "value": 188,
+                "extra": "Mar 27, 2025 \u00b7 LOST (188 vs 192)"
+              },
+              {
+                "label": "M3 vs DC (Mar 30)",
+                "value": 163,
+                "extra": "Mar 30, 2025 \u00b7 LOST (163 vs 166)"
+              },
+              {
+                "label": "M4 vs KKR (Apr 03)",
+                "value": 120,
+                "extra": "Apr 03, 2025 \u00b7 LOST (120 vs 200)"
+              },
+              {
+                "label": "M5 vs GT (Apr 06)",
+                "value": 152,
+                "extra": "Apr 06, 2025 \u00b7 LOST (152 vs 153)"
+              },
+              {
+                "label": "M6 vs PBKS (Apr 12)",
+                "value": 247,
+                "extra": "Apr 12, 2025 \u00b7 WON (247 vs 245)"
+              },
+              {
+                "label": "M7 vs MI (Apr 17)",
+                "value": 162,
+                "extra": "Apr 17, 2025 \u00b7 LOST (162 vs 166)"
+              },
+              {
+                "label": "M8 vs MI (Apr 23)",
+                "value": 143,
+                "extra": "Apr 23, 2025 \u00b7 LOST (143 vs 146)"
+              },
+              {
+                "label": "M9 vs CSK (Apr 25)",
+                "value": 155,
+                "extra": "Apr 25, 2025 \u00b7 WON (155 vs 154)"
+              },
+              {
+                "label": "M10 vs GT (May 02)",
+                "value": 186,
+                "extra": "May 02, 2025 \u00b7 LOST (186 vs 224)"
+              },
+              {
+                "label": "M11 vs LSG (May 19)",
+                "value": 207,
+                "extra": "May 19, 2025 \u00b7 WON (207 vs 204)"
+              },
+              {
+                "label": "M12 vs RCB (May 23)",
+                "value": 231,
+                "extra": "May 23, 2025 \u00b7 WON (231 vs 189)"
+              },
+              {
+                "label": "M13 vs KKR (May 25)",
+                "value": 277,
+                "extra": "May 25, 2025 \u00b7 WON (277 vs 168)"
+              }
+            ]
+          }
+        }
+      ],
+      "moments": [
+        {
+          "id": "2025_m1",
+          "title": "286/6 & Ishan Kishan\u2019s debut century vs RR",
+          "date": "Mar 23",
+          "opponent": "RR",
+          "highlight": "Kishan hammered 106* off 47 on SRH debut alongside Head\u2019s 67 off 31 for 286/6 (2nd-highest IPL total) & 44-run win.",
+          "image": "/srh-moments/2025_m1.jpg"
+        },
+        {
+          "id": "2025_m2",
+          "title": "Abhishek Sharma\u2019s 141* & chasing 246 vs PBKS",
+          "date": "Apr 12",
+          "opponent": "PBKS",
+          "highlight": "40-ball ton (141* off 55, 14x4, 10x6) as SRH gunned down 246 in 18.3 overs for an 8-wicket win.",
+          "image": "/srh-moments/2025_m2.jpg"
+        },
+        {
+          "id": "2025_m3",
+          "title": "First-ever IPL victory at Chepauk vs CSK",
+          "date": "Apr 25",
+          "opponent": "CSK",
+          "highlight": "Harshal Patel (4/28) & Cummins stifled CSK to 154 before Kishan (44) & Kamindu (32*) sealed a historic 5-wicket win.",
+          "image": "/srh-moments/2025_m3.jpg"
+        },
+        {
+          "id": "2025_m4",
+          "title": "Heinrich Klaasen\u2019s 37-ball century & 278/3 vs KKR",
+          "date": "May 25",
+          "opponent": "KKR",
+          "highlight": "Klaasen smashed 105* off 39 (37-ball ton) to lift SRH to 278/3 (3rd-highest total) and crush KKR by 110 runs.",
+          "image": "/srh-moments/2025_m4.jpg"
+        }
+      ]
+    },
+    "2024": {
+      "standings": {
+        "rank": "2nd",
+        "record": "14-8-5-1",
+        "points": 17,
+        "nrr": "+0.414",
+        "finish": "Runners-Up (Lost Final to KKR by 8 wickets)"
+      },
+      "intro": "Under Pat Cummins, SRH revolutionized T20 batting in 2024\u2014smashing 277/3 and an all-time IPL record 287/3 on the way to a 2nd-place league finish (+0.414 NRR). They beat RR in Qualifier 2 before finishing Runners-Up to KKR.",
+      "kpis": {
+        "season": "2024",
+        "matches": 16,
+        "wins": 8,
+        "total_runs": 3047,
+        "bat_runs": 2906,
+        "sixes": 178,
+        "fours": 217,
+        "wickets": 83,
+        "highest_total": "286/3 vs RCB",
+        "top_batter": {
+          "name": "Travis Head",
+          "runs": 567,
+          "sixes": 32
+        },
+        "top_bowler": {
+          "name": "T Natarajan",
+          "wickets": 19
+        }
+      },
+      "matches": [
+        {
+          "match_no": 1,
+          "date": "Mar 23, 2024",
+          "opponent": "KKR",
+          "venue": "Eden Gardens, Kolkata",
+          "srh_runs": 204,
+          "opp_runs": 207,
+          "outcome": "L"
+        },
+        {
+          "match_no": 2,
+          "date": "Mar 27, 2024",
+          "opponent": "MI",
+          "venue": "Rajiv Gandhi International Stadium, Hyderabad",
+          "srh_runs": 276,
+          "opp_runs": 246,
+          "outcome": "W"
+        },
+        {
+          "match_no": 3,
+          "date": "Mar 31, 2024",
+          "opponent": "GT",
+          "venue": "Narendra Modi Stadium, Ahmedabad",
+          "srh_runs": 162,
+          "opp_runs": 168,
+          "outcome": "L"
+        },
+        {
+          "match_no": 4,
+          "date": "Apr 05, 2024",
+          "opponent": "CSK",
+          "venue": "Rajiv Gandhi International Stadium, Hyderabad",
+          "srh_runs": 166,
+          "opp_runs": 165,
+          "outcome": "W"
+        },
+        {
+          "match_no": 5,
+          "date": "Apr 09, 2024",
+          "opponent": "PBKS",
+          "venue": "Maharaja Yadavindra Singh International Cricket Stadium, Mullanpur, Chandigarh",
+          "srh_runs": 182,
+          "opp_runs": 178,
+          "outcome": "W"
+        },
+        {
+          "match_no": 6,
+          "date": "Apr 15, 2024",
+          "opponent": "RCB",
+          "venue": "M.Chinnaswamy Stadium, Bengaluru",
+          "srh_runs": 286,
+          "opp_runs": 260,
+          "outcome": "W"
+        },
+        {
+          "match_no": 7,
+          "date": "Apr 20, 2024",
+          "opponent": "DC",
+          "venue": "Arun Jaitley Stadium, Delhi",
+          "srh_runs": 266,
+          "opp_runs": 197,
+          "outcome": "W"
+        },
+        {
+          "match_no": 8,
+          "date": "Apr 25, 2024",
+          "opponent": "RCB",
+          "venue": "Rajiv Gandhi International Stadium, Hyderabad",
+          "srh_runs": 170,
+          "opp_runs": 206,
+          "outcome": "L"
+        },
+        {
+          "match_no": 9,
+          "date": "Apr 28, 2024",
+          "opponent": "CSK",
+          "venue": "MA Chidambaram Stadium, Chennai",
+          "srh_runs": 134,
+          "opp_runs": 212,
+          "outcome": "L"
+        },
+        {
+          "match_no": 10,
+          "date": "May 02, 2024",
+          "opponent": "RR",
+          "venue": "Rajiv Gandhi International Stadium, Hyderabad",
+          "srh_runs": 201,
+          "opp_runs": 200,
+          "outcome": "W"
+        },
+        {
+          "match_no": 11,
+          "date": "May 06, 2024",
+          "opponent": "MI",
+          "venue": "Wankhede Stadium, Mumbai",
+          "srh_runs": 173,
+          "opp_runs": 174,
+          "outcome": "L"
+        },
+        {
+          "match_no": 12,
+          "date": "May 08, 2024",
+          "opponent": "LSG",
+          "venue": "Rajiv Gandhi International Stadium, Hyderabad",
+          "srh_runs": 167,
+          "opp_runs": 165,
+          "outcome": "W"
+        },
+        {
+          "match_no": 13,
+          "date": "May 19, 2024",
+          "opponent": "PBKS",
+          "venue": "Rajiv Gandhi International Stadium, Hyderabad",
+          "srh_runs": 215,
+          "opp_runs": 214,
+          "outcome": "W"
+        },
+        {
+          "match_no": 14,
+          "date": "May 21, 2024",
+          "opponent": "KKR",
+          "venue": "Narendra Modi Stadium, Ahmedabad",
+          "srh_runs": 159,
+          "opp_runs": 164,
+          "outcome": "L"
+        },
+        {
+          "match_no": 15,
+          "date": "May 24, 2024",
+          "opponent": "RR",
+          "venue": "MA Chidambaram Stadium, Chennai",
+          "srh_runs": 175,
+          "opp_runs": 139,
+          "outcome": "W"
+        },
+        {
+          "match_no": 16,
+          "date": "May 26, 2024",
+          "opponent": "KKR",
+          "venue": "MA Chidambaram Stadium, Chennai",
+          "srh_runs": 112,
+          "opp_runs": 114,
+          "outcome": "L"
+        }
+      ],
+      "stats": [
+        {
+          "id": "2024_q1",
+          "question_number": 1,
+          "title": "Top Run-Scorers & Strike Rates (2024)",
+          "insight": "Travis Head led SRH 2024 with 567 runs at SR 191.6.",
+          "chart": {
+            "type": "hbar",
+            "xLabel": "Runs",
+            "yLabel": "Batter",
+            "series": [
+              {
+                "label": "Travis Head",
+                "value": 567,
+                "extra": "SR 191.6 \u00b7 32 6s \u00b7 64 4s"
+              },
+              {
+                "label": "Abhishek Sharma",
+                "value": 484,
+                "extra": "SR 204.2 \u00b7 42 6s \u00b7 36 4s"
+              },
+              {
+                "label": "Heinrich Klaasen",
+                "value": 479,
+                "extra": "SR 171.1 \u00b7 38 6s \u00b7 19 4s"
+              },
+              {
+                "label": "Nitish Kumar Reddy",
+                "value": 303,
+                "extra": "SR 142.9 \u00b7 21 6s \u00b7 15 4s"
+              },
+              {
+                "label": "Aiden Markram",
+                "value": 220,
+                "extra": "SR 124.3 \u00b7 4 6s \u00b7 18 4s"
+              },
+              {
+                "label": "Shahbaz Ahmed",
+                "value": 215,
+                "extra": "SR 129.5 \u00b7 13 6s \u00b7 7 4s"
+              },
+              {
+                "label": "Abdul Samad",
+                "value": 182,
+                "extra": "SR 168.5 \u00b7 11 6s \u00b7 15 4s"
+              },
+              {
+                "label": "Rahul Tripathi",
+                "value": 165,
+                "extra": "SR 143.5 \u00b7 6 6s \u00b7 18 4s"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2024_q2",
+          "question_number": 2,
+          "title": "Runs Contribution Share (Donut)",
+          "insight": "Top 5 batters supplied 70.6% of SRH's 2906 bat runs in 2024.",
+          "chart": {
+            "type": "donut",
+            "series": [
+              {
+                "label": "Travis Head",
+                "value": 567,
+                "extra": "19.5% of bat runs"
+              },
+              {
+                "label": "Abhishek Sharma",
+                "value": 484,
+                "extra": "16.7% of bat runs"
+              },
+              {
+                "label": "Heinrich Klaasen",
+                "value": 479,
+                "extra": "16.5% of bat runs"
+              },
+              {
+                "label": "Nitish Kumar Reddy",
+                "value": 303,
+                "extra": "10.4% of bat runs"
+              },
+              {
+                "label": "Aiden Markram",
+                "value": 220,
+                "extra": "7.6% of bat runs"
+              },
+              {
+                "label": "Rest of Squad",
+                "value": 853,
+                "extra": "29.4% of bat runs"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2024_q3",
+          "question_number": 3,
+          "title": "Strike Rate vs Batting Average",
+          "insight": "Abhishek Sharma set the tempo (SR 204.2) among SRH's 2024 batting core.",
+          "chart": {
+            "type": "scatter",
+            "xLabel": "Batting Average",
+            "yLabel": "Strike Rate",
+            "points": [
+              {
+                "label": "Travis Head",
+                "x": 40.5,
+                "y": 191.6,
+                "size": 567,
+                "extra": "567 runs (296b)"
+              },
+              {
+                "label": "Abhishek Sharma",
+                "x": 32.3,
+                "y": 204.2,
+                "size": 484,
+                "extra": "484 runs (237b)"
+              },
+              {
+                "label": "Heinrich Klaasen",
+                "x": 39.9,
+                "y": 171.1,
+                "size": 479,
+                "extra": "479 runs (280b)"
+              },
+              {
+                "label": "Nitish Kumar Reddy",
+                "x": 33.7,
+                "y": 142.9,
+                "size": 303,
+                "extra": "303 runs (212b)"
+              },
+              {
+                "label": "Aiden Markram",
+                "x": 24.4,
+                "y": 124.3,
+                "size": 220,
+                "extra": "220 runs (177b)"
+              },
+              {
+                "label": "Shahbaz Ahmed",
+                "x": 23.9,
+                "y": 129.5,
+                "size": 215,
+                "extra": "215 runs (166b)"
+              },
+              {
+                "label": "Abdul Samad",
+                "x": 18.2,
+                "y": 168.5,
+                "size": 182,
+                "extra": "182 runs (108b)"
+              },
+              {
+                "label": "Rahul Tripathi",
+                "x": 27.5,
+                "y": 143.5,
+                "size": 165,
+                "extra": "165 runs (115b)"
+              },
+              {
+                "label": "Pat Cummins",
+                "x": 22.7,
+                "y": 143.2,
+                "size": 136,
+                "extra": "136 runs (95b)"
+              },
+              {
+                "label": "Mayank Agarwal",
+                "x": 16.0,
+                "y": 112.3,
+                "size": 64,
+                "extra": "64 runs (57b)"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2024_q4",
+          "question_number": 4,
+          "title": "Runs in SRH Wins Only",
+          "insight": "Travis Head (428 runs) powered SRH's 8 victories.",
+          "chart": {
+            "type": "hbar",
+            "xLabel": "Runs in Wins",
+            "yLabel": "Batter",
+            "series": [
+              {
+                "label": "Travis Head",
+                "value": 428,
+                "extra": "In 8 wins"
+              },
+              {
+                "label": "Abhishek Sharma",
+                "value": 349,
+                "extra": "In 8 wins"
+              },
+              {
+                "label": "Heinrich Klaasen",
+                "value": 273,
+                "extra": "In 8 wins"
+              },
+              {
+                "label": "Nitish Kumar Reddy",
+                "value": 157,
+                "extra": "In 8 wins"
+              },
+              {
+                "label": "Aiden Markram",
+                "value": 126,
+                "extra": "In 8 wins"
+              },
+              {
+                "label": "Shahbaz Ahmed",
+                "value": 112,
+                "extra": "In 8 wins"
+              },
+              {
+                "label": "Abdul Samad",
+                "value": 86,
+                "extra": "In 8 wins"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2024_q6",
+          "question_number": 6,
+          "title": "Batter Runs by Phase Heatmap",
+          "insight": "Phase split for SRH's top 6 run-getters in 2024 across Powerplay, Middle, and Death overs.",
+          "chart": {
+            "type": "heatmap",
+            "rows": [
+              "Travis Head",
+              "Abhishek Sharma",
+              "Heinrich Klaasen",
+              "Nitish Kumar Reddy",
+              "Aiden Markram",
+              "Shahbaz Ahmed"
+            ],
+            "cols": [
+              "PP (1-6)",
+              "Mid (7-15)",
+              "Death (16-20)"
+            ],
+            "cells": [
+              {
+                "row": "Travis Head",
+                "col": "PP (1-6)",
+                "value": 402,
+                "extra": "Travis Head in Powerplay (1-6)"
+              },
+              {
+                "row": "Travis Head",
+                "col": "Mid (7-15)",
+                "value": 165,
+                "extra": "Travis Head in Middle (7-15)"
+              },
+              {
+                "row": "Travis Head",
+                "col": "Death (16-20)",
+                "value": 0,
+                "extra": "Travis Head in Death (16-20)"
+              },
+              {
+                "row": "Abhishek Sharma",
+                "col": "PP (1-6)",
+                "value": 343,
+                "extra": "Abhishek Sharma in Powerplay (1-6)"
+              },
+              {
+                "row": "Abhishek Sharma",
+                "col": "Mid (7-15)",
+                "value": 141,
+                "extra": "Abhishek Sharma in Middle (7-15)"
+              },
+              {
+                "row": "Abhishek Sharma",
+                "col": "Death (16-20)",
+                "value": 0,
+                "extra": "Abhishek Sharma in Death (16-20)"
+              },
+              {
+                "row": "Heinrich Klaasen",
+                "col": "PP (1-6)",
+                "value": 13,
+                "extra": "Heinrich Klaasen in Powerplay (1-6)"
+              },
+              {
+                "row": "Heinrich Klaasen",
+                "col": "Mid (7-15)",
+                "value": 271,
+                "extra": "Heinrich Klaasen in Middle (7-15)"
+              },
+              {
+                "row": "Heinrich Klaasen",
+                "col": "Death (16-20)",
+                "value": 195,
+                "extra": "Heinrich Klaasen in Death (16-20)"
+              },
+              {
+                "row": "Nitish Kumar Reddy",
+                "col": "PP (1-6)",
+                "value": 37,
+                "extra": "Nitish Kumar Reddy in Powerplay (1-6)"
+              },
+              {
+                "row": "Nitish Kumar Reddy",
+                "col": "Mid (7-15)",
+                "value": 213,
+                "extra": "Nitish Kumar Reddy in Middle (7-15)"
+              },
+              {
+                "row": "Nitish Kumar Reddy",
+                "col": "Death (16-20)",
+                "value": 53,
+                "extra": "Nitish Kumar Reddy in Death (16-20)"
+              },
+              {
+                "row": "Aiden Markram",
+                "col": "PP (1-6)",
+                "value": 57,
+                "extra": "Aiden Markram in Powerplay (1-6)"
+              },
+              {
+                "row": "Aiden Markram",
+                "col": "Mid (7-15)",
+                "value": 127,
+                "extra": "Aiden Markram in Middle (7-15)"
+              },
+              {
+                "row": "Aiden Markram",
+                "col": "Death (16-20)",
+                "value": 36,
+                "extra": "Aiden Markram in Death (16-20)"
+              },
+              {
+                "row": "Shahbaz Ahmed",
+                "col": "PP (1-6)",
+                "value": 3,
+                "extra": "Shahbaz Ahmed in Powerplay (1-6)"
+              },
+              {
+                "row": "Shahbaz Ahmed",
+                "col": "Mid (7-15)",
+                "value": 83,
+                "extra": "Shahbaz Ahmed in Middle (7-15)"
+              },
+              {
+                "row": "Shahbaz Ahmed",
+                "col": "Death (16-20)",
+                "value": 129,
+                "extra": "Shahbaz Ahmed in Death (16-20)"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2024_q8",
+          "question_number": 8,
+          "title": "Wickets by Bowler",
+          "insight": "T Natarajan topped the 2024 attack with 19 wickets (Econ 9.02).",
+          "chart": {
+            "type": "hbar",
+            "xLabel": "Wickets",
+            "yLabel": "Bowler",
+            "series": [
+              {
+                "label": "T Natarajan",
+                "value": 19,
+                "extra": "Econ 9.02 \u00b7 51 ov"
+              },
+              {
+                "label": "Pat Cummins",
+                "value": 18,
+                "extra": "Econ 9.26 \u00b7 61 ov"
+              },
+              {
+                "label": "Bhuvneshwar Kumar",
+                "value": 11,
+                "extra": "Econ 9.28 \u00b7 57 ov"
+              },
+              {
+                "label": "Jaydev Unadkat",
+                "value": 8,
+                "extra": "Econ 10.20 \u00b7 31 ov"
+              },
+              {
+                "label": "Mayank Markande",
+                "value": 8,
+                "extra": "Econ 11.77 \u00b7 22 ov"
+              },
+              {
+                "label": "Shahbaz Ahmed",
+                "value": 7,
+                "extra": "Econ 9.82 \u00b7 27 ov"
+              },
+              {
+                "label": "Nitish Kumar Reddy",
+                "value": 3,
+                "extra": "Econ 11.62 \u00b7 13 ov"
+              },
+              {
+                "label": "Abhishek Sharma",
+                "value": 2,
+                "extra": "Econ 7.29 \u00b7 7 ov"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2024_q9",
+          "question_number": 9,
+          "title": "Bowling Wickets by Phase Heatmap",
+          "insight": "Pace strikes early in Powerplay and closes at the Death, while spinners control Middle overs.",
+          "chart": {
+            "type": "heatmap",
+            "rows": [
+              "T Natarajan",
+              "Pat Cummins",
+              "Bhuvneshwar Kumar",
+              "Jaydev Unadkat",
+              "Mayank Markande",
+              "Shahbaz Ahmed"
+            ],
+            "cols": [
+              "PP (1-6)",
+              "Mid (7-15)",
+              "Death (16-20)"
+            ],
+            "cells": [
+              {
+                "row": "T Natarajan",
+                "col": "PP (1-6)",
+                "value": 4,
+                "extra": "T Natarajan wickets in Powerplay (1-6)"
+              },
+              {
+                "row": "T Natarajan",
+                "col": "Mid (7-15)",
+                "value": 4,
+                "extra": "T Natarajan wickets in Middle (7-15)"
+              },
+              {
+                "row": "T Natarajan",
+                "col": "Death (16-20)",
+                "value": 11,
+                "extra": "T Natarajan wickets in Death (16-20)"
+              },
+              {
+                "row": "Pat Cummins",
+                "col": "PP (1-6)",
+                "value": 5,
+                "extra": "Pat Cummins wickets in Powerplay (1-6)"
+              },
+              {
+                "row": "Pat Cummins",
+                "col": "Mid (7-15)",
+                "value": 8,
+                "extra": "Pat Cummins wickets in Middle (7-15)"
+              },
+              {
+                "row": "Pat Cummins",
+                "col": "Death (16-20)",
+                "value": 5,
+                "extra": "Pat Cummins wickets in Death (16-20)"
+              },
+              {
+                "row": "Bhuvneshwar Kumar",
+                "col": "PP (1-6)",
+                "value": 10,
+                "extra": "Bhuvneshwar Kumar wickets in Powerplay (1-6)"
+              },
+              {
+                "row": "Bhuvneshwar Kumar",
+                "col": "Mid (7-15)",
+                "value": 0,
+                "extra": "Bhuvneshwar Kumar wickets in Middle (7-15)"
+              },
+              {
+                "row": "Bhuvneshwar Kumar",
+                "col": "Death (16-20)",
+                "value": 1,
+                "extra": "Bhuvneshwar Kumar wickets in Death (16-20)"
+              },
+              {
+                "row": "Jaydev Unadkat",
+                "col": "PP (1-6)",
+                "value": 0,
+                "extra": "Jaydev Unadkat wickets in Powerplay (1-6)"
+              },
+              {
+                "row": "Jaydev Unadkat",
+                "col": "Mid (7-15)",
+                "value": 6,
+                "extra": "Jaydev Unadkat wickets in Middle (7-15)"
+              },
+              {
+                "row": "Jaydev Unadkat",
+                "col": "Death (16-20)",
+                "value": 2,
+                "extra": "Jaydev Unadkat wickets in Death (16-20)"
+              },
+              {
+                "row": "Mayank Markande",
+                "col": "PP (1-6)",
+                "value": 0,
+                "extra": "Mayank Markande wickets in Powerplay (1-6)"
+              },
+              {
+                "row": "Mayank Markande",
+                "col": "Mid (7-15)",
+                "value": 8,
+                "extra": "Mayank Markande wickets in Middle (7-15)"
+              },
+              {
+                "row": "Mayank Markande",
+                "col": "Death (16-20)",
+                "value": 0,
+                "extra": "Mayank Markande wickets in Death (16-20)"
+              },
+              {
+                "row": "Shahbaz Ahmed",
+                "col": "PP (1-6)",
+                "value": 2,
+                "extra": "Shahbaz Ahmed wickets in Powerplay (1-6)"
+              },
+              {
+                "row": "Shahbaz Ahmed",
+                "col": "Mid (7-15)",
+                "value": 5,
+                "extra": "Shahbaz Ahmed wickets in Middle (7-15)"
+              },
+              {
+                "row": "Shahbaz Ahmed",
+                "col": "Death (16-20)",
+                "value": 0,
+                "extra": "Shahbaz Ahmed wickets in Death (16-20)"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2024_q10",
+          "question_number": 10,
+          "title": "Fielding Impact (Catches & Run-Outs)",
+          "insight": "Heinrich Klaasen led the SRH fielding unit with 10 dismissals.",
+          "chart": {
+            "type": "hbar",
+            "xLabel": "Dismissals",
+            "yLabel": "Fielder",
+            "series": [
+              {
+                "label": "Heinrich Klaasen",
+                "value": 10,
+                "extra": "10 catches/run-outs"
+              },
+              {
+                "label": "Abdul Samad",
+                "value": 9,
+                "extra": "9 catches/run-outs"
+              },
+              {
+                "label": "Pat Cummins",
+                "value": 8,
+                "extra": "8 catches/run-outs"
+              },
+              {
+                "label": "Abhishek Sharma",
+                "value": 7,
+                "extra": "7 catches/run-outs"
+              },
+              {
+                "label": "Marco Jansen",
+                "value": 6,
+                "extra": "6 catches/run-outs"
+              },
+              {
+                "label": "Aiden Markram",
+                "value": 5,
+                "extra": "5 catches/run-outs"
+              },
+              {
+                "label": "Nitish Kumar Reddy",
+                "value": 5,
+                "extra": "5 catches/run-outs"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2024_q13",
+          "question_number": 13,
+          "title": "Dot Ball % by Bowler (min 8 ov)",
+          "insight": "Bhuvneshwar Kumar squeezed batters best with 36.8% dot balls.",
+          "chart": {
+            "type": "hbar",
+            "xLabel": "Dot Ball %",
+            "yLabel": "Bowler",
+            "series": [
+              {
+                "label": "Bhuvneshwar Kumar",
+                "value": 36.8,
+                "extra": "126 dots / 342 balls"
+              },
+              {
+                "label": "T Natarajan",
+                "value": 35.1,
+                "extra": "108 dots / 308 balls"
+              },
+              {
+                "label": "Pat Cummins",
+                "value": 33.6,
+                "extra": "123 dots / 366 balls"
+              },
+              {
+                "label": "Marco Jansen",
+                "value": 30.0,
+                "extra": "18 dots / 60 balls"
+              },
+              {
+                "label": "Shahbaz Ahmed",
+                "value": 29.1,
+                "extra": "48 dots / 165 balls"
+              },
+              {
+                "label": "V Viyaskanth",
+                "value": 26.7,
+                "extra": "16 dots / 60 balls"
+              },
+              {
+                "label": "Nitish Kumar Reddy",
+                "value": 24.1,
+                "extra": "19 dots / 79 balls"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2024_q14",
+          "question_number": 14,
+          "title": "Boundary % of Runs (min 80 runs)",
+          "insight": "Abhishek Sharma scored 81.8% of runs via 4s & 6s.",
+          "chart": {
+            "type": "hbar",
+            "xLabel": "Boundary %",
+            "yLabel": "Batter",
+            "series": [
+              {
+                "label": "Abhishek Sharma",
+                "value": 81.8,
+                "extra": "36x4, 42x6"
+              },
+              {
+                "label": "Travis Head",
+                "value": 79.0,
+                "extra": "64x4, 32x6"
+              },
+              {
+                "label": "Abdul Samad",
+                "value": 69.2,
+                "extra": "15x4, 11x6"
+              },
+              {
+                "label": "Rahul Tripathi",
+                "value": 65.5,
+                "extra": "18x4, 6x6"
+              },
+              {
+                "label": "Heinrich Klaasen",
+                "value": 63.5,
+                "extra": "19x4, 38x6"
+              },
+              {
+                "label": "Pat Cummins",
+                "value": 61.8,
+                "extra": "9x4, 8x6"
+              },
+              {
+                "label": "Nitish Kumar Reddy",
+                "value": 61.4,
+                "extra": "15x4, 21x6"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2024_q15",
+          "question_number": 15,
+          "title": "Bowler Economy vs Wickets",
+          "insight": "Bottom-right quadrant shows high wicket-taking impact combined with controlled economy.",
+          "chart": {
+            "type": "scatter",
+            "xLabel": "Wickets",
+            "yLabel": "Economy Rate",
+            "points": [
+              {
+                "label": "T Natarajan",
+                "x": 19,
+                "y": 9.02,
+                "size": 308,
+                "extra": "19w \u00b7 Econ 9.02"
+              },
+              {
+                "label": "Pat Cummins",
+                "x": 18,
+                "y": 9.26,
+                "size": 366,
+                "extra": "18w \u00b7 Econ 9.26"
+              },
+              {
+                "label": "Bhuvneshwar Kumar",
+                "x": 11,
+                "y": 9.28,
+                "size": 342,
+                "extra": "11w \u00b7 Econ 9.28"
+              },
+              {
+                "label": "Jaydev Unadkat",
+                "x": 8,
+                "y": 10.2,
+                "size": 187,
+                "extra": "8w \u00b7 Econ 10.20"
+              },
+              {
+                "label": "Mayank Markande",
+                "x": 8,
+                "y": 11.77,
+                "size": 132,
+                "extra": "8w \u00b7 Econ 11.77"
+              },
+              {
+                "label": "Shahbaz Ahmed",
+                "x": 7,
+                "y": 9.82,
+                "size": 165,
+                "extra": "7w \u00b7 Econ 9.82"
+              },
+              {
+                "label": "Nitish Kumar Reddy",
+                "x": 3,
+                "y": 11.62,
+                "size": 79,
+                "extra": "3w \u00b7 Econ 11.62"
+              },
+              {
+                "label": "Abhishek Sharma",
+                "x": 2,
+                "y": 7.29,
+                "size": 42,
+                "extra": "2w \u00b7 Econ 7.29"
+              },
+              {
+                "label": "Marco Jansen",
+                "x": 1,
+                "y": 12.4,
+                "size": 60,
+                "extra": "1w \u00b7 Econ 12.40"
+              },
+              {
+                "label": "V Viyaskanth",
+                "x": 1,
+                "y": 8.6,
+                "size": 60,
+                "extra": "1w \u00b7 Econ 8.60"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2024_q16",
+          "question_number": 16,
+          "title": "Average Runs Scored Per Over (1\u201320)",
+          "insight": "Over 5 was SRH's most explosive over in 2024 (13.1 avg runs).",
+          "chart": {
+            "type": "line",
+            "xLabel": "Over",
+            "yLabel": "Avg Runs",
+            "series": [
+              {
+                "label": "Ov 1",
+                "value": 8.25,
+                "extra": "Over 1: 8.25 runs/ov"
+              },
+              {
+                "label": "Ov 2",
+                "value": 12.06,
+                "extra": "Over 2: 12.06 runs/ov"
+              },
+              {
+                "label": "Ov 3",
+                "value": 12.38,
+                "extra": "Over 3: 12.38 runs/ov"
+              },
+              {
+                "label": "Ov 4",
+                "value": 9.38,
+                "extra": "Over 4: 9.38 runs/ov"
+              },
+              {
+                "label": "Ov 5",
+                "value": 13.12,
+                "extra": "Over 5: 13.12 runs/ov"
+              },
+              {
+                "label": "Ov 6",
+                "value": 11.81,
+                "extra": "Over 6: 11.81 runs/ov"
+              },
+              {
+                "label": "Ov 7",
+                "value": 9.19,
+                "extra": "Over 7: 9.19 runs/ov"
+              },
+              {
+                "label": "Ov 8",
+                "value": 8.62,
+                "extra": "Over 8: 8.62 runs/ov"
+              },
+              {
+                "label": "Ov 9",
+                "value": 10.38,
+                "extra": "Over 9: 10.38 runs/ov"
+              },
+              {
+                "label": "Ov 10",
+                "value": 8.38,
+                "extra": "Over 10: 8.38 runs/ov"
+              },
+              {
+                "label": "Ov 11",
+                "value": 8.53,
+                "extra": "Over 11: 8.53 runs/ov"
+              },
+              {
+                "label": "Ov 12",
+                "value": 9.2,
+                "extra": "Over 12: 9.20 runs/ov"
+              },
+              {
+                "label": "Ov 13",
+                "value": 9.0,
+                "extra": "Over 13: 9.00 runs/ov"
+              },
+              {
+                "label": "Ov 14",
+                "value": 7.93,
+                "extra": "Over 14: 7.93 runs/ov"
+              },
+              {
+                "label": "Ov 15",
+                "value": 9.2,
+                "extra": "Over 15: 9.20 runs/ov"
+              },
+              {
+                "label": "Ov 16",
+                "value": 7.93,
+                "extra": "Over 16: 7.93 runs/ov"
+              },
+              {
+                "label": "Ov 17",
+                "value": 10.53,
+                "extra": "Over 17: 10.53 runs/ov"
+              },
+              {
+                "label": "Ov 18",
+                "value": 10.33,
+                "extra": "Over 18: 10.33 runs/ov"
+              },
+              {
+                "label": "Ov 19",
+                "value": 11.27,
+                "extra": "Over 19: 11.27 runs/ov"
+              },
+              {
+                "label": "Ov 20",
+                "value": 10.92,
+                "extra": "Over 20: 10.92 runs/ov"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2024_q18",
+          "question_number": 18,
+          "title": "Death Overs Finishers (Overs 16\u201320)",
+          "insight": "Heinrich Klaasen led SRH at the death with 195 runs at SR 214.3.",
+          "chart": {
+            "type": "hbar",
+            "xLabel": "Death Runs",
+            "yLabel": "Batter",
+            "series": [
+              {
+                "label": "Heinrich Klaasen",
+                "value": 195,
+                "extra": "SR 214.3 (91b)"
+              },
+              {
+                "label": "Shahbaz Ahmed",
+                "value": 129,
+                "extra": "SR 151.8 (85b)"
+              },
+              {
+                "label": "Abdul Samad",
+                "value": 121,
+                "extra": "SR 201.7 (60b)"
+              },
+              {
+                "label": "Pat Cummins",
+                "value": 93,
+                "extra": "SR 131.0 (71b)"
+              },
+              {
+                "label": "Nitish Kumar Reddy",
+                "value": 53,
+                "extra": "SR 176.7 (30b)"
+              },
+              {
+                "label": "Aiden Markram",
+                "value": 36,
+                "extra": "SR 171.4 (21b)"
+              },
+              {
+                "label": "Jaydev Unadkat",
+                "value": 24,
+                "extra": "SR 114.3 (21b)"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2024_q19",
+          "question_number": 19,
+          "title": "Six-Hitters Leaderboard (2024)",
+          "insight": "SRH smashed 178 sixes in 2024, led by Abhishek Sharma (42 sixes).",
+          "chart": {
+            "type": "hbar",
+            "xLabel": "Sixes",
+            "yLabel": "Batter",
+            "series": [
+              {
+                "label": "Abhishek Sharma",
+                "value": 42,
+                "extra": "36 fours \u00b7 484 runs"
+              },
+              {
+                "label": "Heinrich Klaasen",
+                "value": 38,
+                "extra": "19 fours \u00b7 479 runs"
+              },
+              {
+                "label": "Travis Head",
+                "value": 32,
+                "extra": "64 fours \u00b7 567 runs"
+              },
+              {
+                "label": "Nitish Kumar Reddy",
+                "value": 21,
+                "extra": "15 fours \u00b7 303 runs"
+              },
+              {
+                "label": "Shahbaz Ahmed",
+                "value": 13,
+                "extra": "7 fours \u00b7 215 runs"
+              },
+              {
+                "label": "Abdul Samad",
+                "value": 11,
+                "extra": "15 fours \u00b7 182 runs"
+              },
+              {
+                "label": "Pat Cummins",
+                "value": 8,
+                "extra": "9 fours \u00b7 136 runs"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2024_q20",
+          "question_number": 20,
+          "title": "SRH Match Totals Across 2024",
+          "insight": "SRH posted 286 high vs RCB and crossed 200+ in 6 matches.",
+          "chart": {
+            "type": "hbar",
+            "xLabel": "SRH Score",
+            "yLabel": "Match",
+            "series": [
+              {
+                "label": "M1 vs KKR (Mar 23)",
+                "value": 204,
+                "extra": "Mar 23, 2024 \u00b7 LOST (204 vs 207)"
+              },
+              {
+                "label": "M2 vs MI (Mar 27)",
+                "value": 276,
+                "extra": "Mar 27, 2024 \u00b7 WON (276 vs 246)"
+              },
+              {
+                "label": "M3 vs GT (Mar 31)",
+                "value": 162,
+                "extra": "Mar 31, 2024 \u00b7 LOST (162 vs 168)"
+              },
+              {
+                "label": "M4 vs CSK (Apr 05)",
+                "value": 166,
+                "extra": "Apr 05, 2024 \u00b7 WON (166 vs 165)"
+              },
+              {
+                "label": "M5 vs PBKS (Apr 09)",
+                "value": 182,
+                "extra": "Apr 09, 2024 \u00b7 WON (182 vs 178)"
+              },
+              {
+                "label": "M6 vs RCB (Apr 15)",
+                "value": 286,
+                "extra": "Apr 15, 2024 \u00b7 WON (286 vs 260)"
+              },
+              {
+                "label": "M7 vs DC (Apr 20)",
+                "value": 266,
+                "extra": "Apr 20, 2024 \u00b7 WON (266 vs 197)"
+              },
+              {
+                "label": "M8 vs RCB (Apr 25)",
+                "value": 170,
+                "extra": "Apr 25, 2024 \u00b7 LOST (170 vs 206)"
+              },
+              {
+                "label": "M9 vs CSK (Apr 28)",
+                "value": 134,
+                "extra": "Apr 28, 2024 \u00b7 LOST (134 vs 212)"
+              },
+              {
+                "label": "M10 vs RR (May 02)",
+                "value": 200,
+                "extra": "May 02, 2024 \u00b7 TIED (200 vs 200)"
+              },
+              {
+                "label": "M11 vs MI (May 06)",
+                "value": 173,
+                "extra": "May 06, 2024 \u00b7 LOST (173 vs 174)"
+              },
+              {
+                "label": "M12 vs LSG (May 08)",
+                "value": 167,
+                "extra": "May 08, 2024 \u00b7 WON (167 vs 165)"
+              },
+              {
+                "label": "M13 vs PBKS (May 19)",
+                "value": 215,
+                "extra": "May 19, 2024 \u00b7 WON (215 vs 214)"
+              },
+              {
+                "label": "M14 vs KKR (May 21)",
+                "value": 159,
+                "extra": "May 21, 2024 \u00b7 LOST (159 vs 164)"
+              },
+              {
+                "label": "M15 vs RR (May 24)",
+                "value": 175,
+                "extra": "May 24, 2024 \u00b7 WON (175 vs 139)"
+              },
+              {
+                "label": "M16 vs KKR (May 26)",
+                "value": 112,
+                "extra": "May 26, 2024 \u00b7 LOST (112 vs 114)"
+              }
+            ]
+          }
+        }
+      ],
+      "moments": [
+        {
+          "id": "2024_m1",
+          "title": "Shattering 11-year IPL record with 277/3 vs MI",
+          "date": "Mar 27",
+          "opponent": "MI",
+          "highlight": "Head (62 off 24), Abhishek (63 off 23), & Klaasen (80* off 34) obliterated RCB's 263 record for a 31-run win.",
+          "image": "/srh-moments/2024_m1.jpg"
+        },
+        {
+          "id": "2024_m2",
+          "title": "All-time IPL record 287/3 & Head\u2019s 39-ball ton vs RCB",
+          "date": "Apr 15",
+          "opponent": "RCB",
+          "highlight": "Head (102 off 41) & Klaasen (67 off 31) smashed an IPL-record 22 sixes to win by 25 runs in Bengaluru.",
+          "image": "/srh-moments/2024_m2.jpg"
+        },
+        {
+          "id": "2024_m3",
+          "title": "125 in Powerplay & 266/7 vs DC",
+          "date": "Apr 20",
+          "opponent": "DC",
+          "highlight": "Head (89 off 32) & Abhishek (46 off 12) posted 125/0 in 6 overs\u2014highest T20 powerplay ever\u2014for a 67-run win.",
+          "image": "/srh-moments/2024_m3.jpg"
+        },
+        {
+          "id": "2024_m4",
+          "title": "1-run last-ball thriller vs RR",
+          "date": "May 2",
+          "opponent": "RR",
+          "highlight": "Defending 201/3, Bhuvneshwar Kumar (3/41) trapped Rovman Powell LBW off the final ball for a 1-run win.",
+          "image": "/srh-moments/2024_m4.jpg"
+        },
+        {
+          "id": "2024_m5",
+          "title": "Chasing 166 in 9.4 overs vs LSG",
+          "date": "May 8",
+          "opponent": "LSG",
+          "highlight": "Head (89* off 30) & Abhishek (75* off 28) chased 166 in 58 balls without losing a wicket (10-wicket win, 62 balls left).",
+          "image": "/srh-moments/2024_m5.jpg"
+        },
+        {
+          "id": "2024_m6",
+          "title": "Qualifier 2 spin choke vs RR to reach Final",
+          "date": "May 24",
+          "opponent": "RR",
+          "highlight": "Shahbaz Ahmed (3/23) & Abhishek (2/24) defended 175/9 at Chepauk for a 36-run win into the IPL Final.",
+          "image": "/srh-moments/2024_m6.jpg"
+        }
+      ]
+    }
+  },
+  "srh_2027": {
+    "purse_total": "\u20b940.15 Cr",
+    "purse_spent": "\u20b929.55 Cr",
+    "purse_left": "\u20b910.60 Cr",
+    "slots_filled": "7 / 7",
+    "strike_rate": "100%",
+    "strategy": [
+      {
+        "title": "The \u20b95.80 Cr West Indies Steal",
+        "detail": "Landed Shimron Hetmyer (\u20b92.00 Cr base, down from \u20b911 Cr) and Shai Hope (\u20b93.80 Cr) for \u20b95.80 Cr combined\u2014massive white-ball batting insurance."
+      },
+      {
+        "title": "100% Strike Rate at the Table",
+        "detail": "Biggest purse (\u20b940.15 Cr) let SRH stay patient early, grab overseas bargains near base price, and outbid KKR at \u20b915.25 Cr for Andhra leg-spinner Bailapudi Yeswanth."
+      },
+      {
+        "title": "Multi-Role Flexibility",
+        "detail": "Added Rachin Ravindra (\u20b92.00 Cr), Abishek Porel (\u20b93.00 Cr), and Ravi Singh (\u20b93.20 Cr) to cover top-order stability, left-handed middle-order hitting, and WK backups."
+      }
+    ],
+    "squad_image": "/srh-2027-squad.jpg",
+    "squad_players": [
+      "Pat Cummins (C)",
+      "Abhishek Sharma",
+      "Ishan Kishan",
+      "Heinrich Klaasen",
+      "Nitish Kumar Reddy",
+      "Brydon Carse",
+      "Salil Arora",
+      "Aniket Verma",
+      "Harsh Dubey",
+      "Smaran",
+      "Praful Hinge",
+      "Sakib Hussain",
+      "Shivang Kumar",
+      "Krains Fuletra",
+      "Eshan Malinga",
+      "T Natarajan",
+      "Nathan Ellis",
+      "Khaleel Ahmed",
+      "Shimron Hetmyer",
+      "Shai Hope",
+      "Ravi Singh",
+      "Abishek Porel",
+      "Abhilash Shetty",
+      "B Yashwanth",
+      "Rachin Ravindra"
+    ],
+    "auction_buys": [
+      {
+        "player": "Shai Hope",
+        "role_country": "WK-Batter (WI)",
+        "price": "\u20b93.80 Cr",
+        "key_stats": "183 IPL runs in 9 matches (150.00 SR)",
+        "recent_form": "Red-hot international form: 601 runs in 17 T20Is in 2026 (50.08 avg, 152.53 SR), including a T20I hundred in Hyderabad."
+      },
+      {
+        "player": "Shimron Hetmyer",
+        "role_country": "Finisher (WI)",
+        "price": "\u20b92.00 Cr",
+        "key_stats": "Career IPL strike rate over 149",
+        "recent_form": "Quiet IPL 2026 with RR (78 runs in 8 matches, 113.04 SR), making \u20b92 Cr base price a low-risk rebound bet."
+      },
+      {
+        "player": "Bailapudi Yeswanth",
+        "role_country": "Leg-Spinner (IND)",
+        "price": "\u20b915.25 Cr",
+        "key_stats": "19 T20 wickets in 20 matches (6.73 econ, 3/29 best)",
+        "recent_form": "Breakout 2026\u201327 SMAT (12 wickets in 11 games at 6.36 econ), skiddy 100\u2013110 kmph leg-spin."
+      },
+      {
+        "player": "Abishek Porel",
+        "role_country": "WK-Batter (IND)",
+        "price": "\u20b93.00 Cr",
+        "key_stats": "769 IPL runs in 35 matches (25.63 avg, 145.37 SR)",
+        "recent_form": "108 runs in 4 IPL 2026 games for DC (51 high) + strong domestic white-ball form."
+      },
+      {
+        "player": "Ravi Singh",
+        "role_country": "Middle-Order / WK (IND)",
+        "price": "\u20b93.20 Cr",
+        "key_stats": "607 T20 runs in 18 matches (43.35 avg, 184.49 SR)",
+        "recent_form": "308 runs in 6 innings at 196.18 SR in 2026\u201327 SMAT, highlighted by 112* and 25 sixes."
+      },
+      {
+        "player": "Rachin Ravindra",
+        "role_country": "All-Rounder (NZ)",
+        "price": "\u20b92.00 Cr",
+        "key_stats": "413 IPL runs in 20 matches (143.90 SR); 26 T20I wickets",
+        "recent_form": "125 runs at 178.57 SR & 11 wickets (8.08 econ) in recent T20Is + Test century vs India in Nov 2026."
+      },
+      {
+        "player": "Abhilash Shetty",
+        "role_country": "Pacer (IND)",
+        "price": "\u20b930 L",
+        "key_stats": "6 wickets in 5 domestic T20s (7.73 econ, 4/26 best)",
+        "recent_form": "18 wickets in 11 matches at 2026 Maharaja Trophy KSCA T20 + 4/26 vs Bengal in 2026\u201327 SMAT."
+      }
+    ]
+  }
 }

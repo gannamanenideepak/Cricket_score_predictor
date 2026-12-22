@@ -26,3 +26,7 @@ Thumbs.db
 node_modules/
 web/dist/
 *.mov
+*.ppsx
+*.pdf
+scores.db
+scores.db-*

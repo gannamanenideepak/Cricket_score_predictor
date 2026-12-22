@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import type { SrhInteractiveChart } from "../types/cricket";
 
 interface TooltipState {
@@ -36,6 +36,11 @@ export const InteractiveSrhChart: React.FC<{
   const [tip, setTip] = useState<TooltipState | null>(null);
   const [activeIdx, setActiveIdx] = useState<number | null>(null);
 
+  useEffect(() => {
+    setTip(null);
+    setActiveIdx(null);
+  }, [chart]);
+
   const showTip = (
     e: React.MouseEvent<SVGElement | HTMLDivElement>,
     title: string,
@@ -44,13 +49,16 @@ export const InteractiveSrhChart: React.FC<{
     idx?: number
   ) => {
     if (typeof idx === "number") setActiveIdx(idx);
-    const rect = e.currentTarget.closest(".srh-chart-wrap")?.getBoundingClientRect();
-    if (!rect) return;
+    const wrap = e.currentTarget.closest(".srh-chart-wrap") as HTMLElement | null;
+    if (!wrap) return;
+    const rect = wrap.getBoundingClientRect();
+    const scrollX = wrap.scrollLeft || 0;
+    const maxW = Math.max(wrap.scrollWidth || rect.width, rect.width);
     setTip({
       title,
       value,
       extra,
-      x: Math.min(Math.max(e.clientX - rect.left + 12, 8), Math.max(8, rect.width - 230)),
+      x: Math.min(Math.max(e.clientX - rect.left + scrollX + 12, 8), Math.max(8, maxW - 210)),
       y: Math.min(Math.max(e.clientY - rect.top - 48, 8), Math.max(8, rect.height - 72)),
     });
   };
@@ -63,7 +71,8 @@ export const InteractiveSrhChart: React.FC<{
   const renderTooltip = () =>
     tip ? (
       <div
-        className="pointer-events-none absolute z-20 min-w-[140px] max-w-[240px] border-2 border-[#5b3d1e] bg-[#1f241c] px-2.5 py-1.5 text-white shadow-lg"
+        onClick={clearTip}
+        className="absolute z-20 min-w-[140px] max-w-[220px] cursor-pointer border-2 border-[#5b3d1e] bg-[#1f241c] px-2.5 py-1.5 text-white shadow-lg"
         style={{ left: tip.x, top: tip.y }}
       >
         <p className="font-pixel text-[7px] text-[#fbbf24]">{tip.title}</p>
@@ -119,7 +128,7 @@ export const InteractiveSrhChart: React.FC<{
 
     return (
       <div className="srh-chart-wrap relative w-full overflow-x-auto border-2 border-[#cbbd99] bg-white p-2">
-        <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full min-w-[420px]" style={{ maxHeight: height }}>
+        <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full min-w-[300px] sm:min-w-[420px]" style={{ maxHeight: height }}>
           {[0, 0.25, 0.5, 0.75, 1].map((t) => {
             const x = padL + barMaxW * t;
             return (
@@ -160,6 +169,7 @@ export const InteractiveSrhChart: React.FC<{
               <g
                 key={d.label}
                 className="cursor-pointer"
+                onClick={(e) => showTip(e, d.label, `${d.value} ${chart.xLabel || ""}`, d.extra, i)}
                 onMouseMove={(e) => showTip(e, d.label, `${d.value} ${chart.xLabel || ""}`, d.extra, i)}
                 onMouseLeave={clearTip}
               >
@@ -231,7 +241,7 @@ export const InteractiveSrhChart: React.FC<{
 
     return (
       <div className="srh-chart-wrap relative w-full overflow-x-auto border-2 border-[#cbbd99] bg-white p-2">
-        <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full min-w-[420px]" style={{ maxHeight: height }}>
+        <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full min-w-[300px] sm:min-w-[420px]" style={{ maxHeight: height }}>
           {[0, 0.25, 0.5, 0.75, 1].map((t) => {
             const y = padT + plotH * (1 - t);
             return (
@@ -253,6 +263,7 @@ export const InteractiveSrhChart: React.FC<{
               <g
                 key={`${d.label}-${i}`}
                 className="cursor-pointer"
+                onClick={(e) => showTip(e, d.label, `${d.value} ${chart.yLabel || ""}`, d.extra, i)}
                 onMouseMove={(e) => showTip(e, d.label, `${d.value} ${chart.yLabel || ""}`, d.extra, i)}
                 onMouseLeave={clearTip}
               >
@@ -357,6 +368,7 @@ export const InteractiveSrhChart: React.FC<{
               <g
                 key={`${d.label}-${i}`}
                 className="cursor-pointer"
+                onClick={(e) => showTip(e, d.label, `${l1}: ${d.value} · ${l2}: ${v2}`, d.extra, i)}
                 onMouseMove={(e) => showTip(e, d.label, `${l1}: ${d.value} · ${l2}: ${v2}`, d.extra, i)}
                 onMouseLeave={clearTip}
               >
@@ -446,7 +458,7 @@ export const InteractiveSrhChart: React.FC<{
 
     return (
       <div className="srh-chart-wrap relative w-full overflow-x-auto border-2 border-[#cbbd99] bg-white p-2">
-        <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full min-w-[420px]" style={{ maxHeight: height }}>
+        <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full min-w-[300px] sm:min-w-[420px]" style={{ maxHeight: height }}>
           {[0, 0.25, 0.5, 0.75, 1].map((t) => {
             const y = padT + plotH * (1 - t);
             return (
@@ -478,6 +490,7 @@ export const InteractiveSrhChart: React.FC<{
               <g
                 key={c.label}
                 className="cursor-pointer"
+                onClick={(e) => showTip(e, c.label, `${c.value} ${chart.yLabel || ""}`, c.extra, i)}
                 onMouseMove={(e) => showTip(e, c.label, `${c.value} ${chart.yLabel || ""}`, c.extra, i)}
                 onMouseLeave={clearTip}
               >
@@ -501,6 +514,7 @@ export const InteractiveSrhChart: React.FC<{
                     </text>
                   </>
                 )}
+                <circle cx={c.cx} cy={c.cy} r={14} fill="transparent" />
                 <rect
                   x={c.cx - (isActive ? 6 : 4)}
                   y={c.cy - (isActive ? 6 : 4)}
@@ -539,7 +553,7 @@ export const InteractiveSrhChart: React.FC<{
 
     return (
       <div className="srh-chart-wrap relative w-full overflow-x-auto border-2 border-[#cbbd99] bg-white p-2">
-        <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full min-w-[420px]" style={{ maxHeight: height }}>
+        <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full min-w-[300px] sm:min-w-[420px]" style={{ maxHeight: height }}>
           {[0, 0.25, 0.5, 0.75, 1].map((t) => {
             const y = padT + plotH * (1 - t);
             return (
@@ -593,11 +607,15 @@ export const InteractiveSrhChart: React.FC<{
               <g
                 key={p.label}
                 className="cursor-pointer"
+                onClick={(e) =>
+                  showTip(e, p.label, `${chart.xLabel || "X"}: ${p.x} · ${chart.yLabel || "Y"}: ${p.y}`, p.extra, i)
+                }
                 onMouseMove={(e) =>
                   showTip(e, p.label, `${chart.xLabel || "X"}: ${p.x} · ${chart.yLabel || "Y"}: ${p.y}`, p.extra, i)
                 }
                 onMouseLeave={clearTip}
               >
+                <circle cx={cx} cy={cy} r={14} fill="transparent" />
                 <circle
                   cx={cx}
                   cy={cy}
@@ -634,7 +652,7 @@ export const InteractiveSrhChart: React.FC<{
 
     return (
       <div className="srh-chart-wrap relative flex flex-wrap items-center justify-center gap-4 border-2 border-[#cbbd99] bg-white p-3">
-        <svg viewBox="0 0 270 250" className="h-[230px] w-[250px] shrink-0">
+        <svg viewBox="0 0 270 250" className="h-[210px] w-full max-w-[230px] shrink-0 sm:h-[230px] sm:w-[250px]">
           {items.map((d, i) => {
             const sliceAngle = (d.value / total) * Math.PI * 2;
             const a1 = angle;
@@ -655,6 +673,9 @@ export const InteractiveSrhChart: React.FC<{
                 strokeWidth={isActive ? 3 : 2}
                 opacity={activeIdx === null || isActive ? 1 : 0.65}
                 className="cursor-pointer transition-opacity"
+                onClick={(e) =>
+                  showTip(e, d.label, `${d.value} (${Math.round((d.value / total) * 100)}%)`, d.extra, i)
+                }
                 onMouseMove={(e) =>
                   showTip(e, d.label, `${d.value} (${Math.round((d.value / total) * 100)}%)`, d.extra, i)
                 }
@@ -674,6 +695,9 @@ export const InteractiveSrhChart: React.FC<{
           {items.map((d, i) => (
             <div
               key={d.label}
+              onClick={(e) =>
+                showTip(e, d.label, `${d.value} (${Math.round((d.value / total) * 100)}%)`, d.extra, i)
+              }
               onMouseMove={(e) =>
                 showTip(e, d.label, `${d.value} (${Math.round((d.value / total) * 100)}%)`, d.extra, i)
               }
@@ -703,8 +727,8 @@ export const InteractiveSrhChart: React.FC<{
     const rowHeader = chart.yLabel || "Player";
 
     return (
-      <div className="srh-chart-wrap relative overflow-x-auto border-2 border-[#cbbd99] bg-white p-3">
-        <table className="w-full min-w-[380px] border-collapse font-mono text-xs">
+      <div className="srh-chart-wrap relative overflow-x-auto border-2 border-[#cbbd99] bg-white p-2 sm:p-3">
+        <table className="w-full min-w-[300px] border-collapse font-mono text-xs sm:min-w-[380px]">
           <thead>
             <tr>
               <th className="border-b-2 border-[#5b3d1e] p-1.5 text-left font-bold text-[#4b4231]">
@@ -742,6 +766,7 @@ export const InteractiveSrhChart: React.FC<{
                   return (
                     <td
                       key={col}
+                      onClick={(e) => showTip(e, `${row} · ${col}`, `${val}`, cell?.extra)}
                       onMouseMove={(e) => showTip(e, `${row} · ${col}`, `${val}`, cell?.extra)}
                       onMouseLeave={clearTip}
                       className="cursor-pointer border border-[#e6dcc0] p-2 text-center font-bold transition-transform hover:scale-105"

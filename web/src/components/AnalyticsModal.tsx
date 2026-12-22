@@ -1,6 +1,5 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo } from "react";
 import { motion } from "framer-motion";
-import { fetchComparison } from "../api/client";
 import {
   AllMetricsResponse,
   CricketFormat,
@@ -8,8 +7,6 @@ import {
   MatchInput,
   ModelType,
   PredictResponse,
-  SAVED_T20_COMPARISON,
-  T20ComparisonResponse,
 } from "../types/cricket";
 
 export interface AnalyticsModalProps {
@@ -20,16 +17,7 @@ export interface AnalyticsModalProps {
   metrics: AllMetricsResponse;
   reducedMotion: boolean;
   onClose: () => void;
-  initialTab?: "comparison" | "analytics";
 }
-
-const FEATURE_LABELS: Record<keyof MatchInput, string> = {
-  runs: "Runs",
-  striker: "Striker",
-  wickets: "Wickets",
-  overs: "Overs",
-  non_striker: "Non-Striker",
-};
 
 function toEffectiveOvers(overs: number): number {
   const completed = Math.floor(overs);
@@ -64,18 +52,11 @@ function getPhaseInfo(effectiveOvers: number) {
 
 export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
   format,
-  modelType,
   input,
   prediction,
-  metrics,
   reducedMotion,
   onClose,
-  initialTab = "comparison",
 }) => {
-  const [activeTab, setActiveTab] = useState<"comparison" | "analytics">(initialTab);
-  const [comparison, setComparison] = useState<T20ComparisonResponse>(SAVED_T20_COMPARISON);
-  const [compSource, setCompSource] = useState<"live" | "saved">("saved");
-
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -84,40 +65,10 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onClose]);
 
-  useEffect(() => {
-    let cancelled = false;
-    fetchComparison(8000)
-      .then((data) => {
-        if (!cancelled && data && data.algorithms.length > 0) {
-          setComparison(data);
-          setCompSource("live");
-        }
-      })
-      .catch(() => {
-        // Keep saved benchmark silently if API is offline
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const maxMae = Math.max(...comparison.algorithms.map((a) => a.mae), 1);
-  const maxRmse = Math.max(...comparison.algorithms.map((a) => a.rmse), 1);
-
   const fmtConfig = FORMAT_CONFIG[format];
   const effectiveOvers = toEffectiveOvers(input.overs);
   const phaseInfo = getPhaseInfo(effectiveOvers);
   const parDiff = prediction.predicted - fmtConfig.parScore;
-  const activeMetrics = metrics[format];
-
-  const sortedImportances = useMemo(
-    () =>
-      (Object.entries(activeMetrics.feature_importances) as Array<[keyof MatchInput, number]>).sort(
-        (a, b) => b[1] - a[1]
-      ),
-    [activeMetrics]
-  );
 
   const phaseBreakdown = useMemo(() => {
     const phases =
@@ -197,7 +148,7 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="analytics-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm sm:p-5"
+      className="safe-pad-x fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2 backdrop-blur-sm sm:p-3"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -207,216 +158,32 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={reducedMotion ? undefined : { opacity: 0, scale: 0.94 }}
         transition={{ duration: 0.18 }}
-        className="pixel-wood-panel w-full max-w-4xl p-2 sm:p-3"
+        className="pixel-wood-panel flex max-h-[calc(100dvh-1rem)] w-full max-w-4xl flex-col p-1.5 sm:max-h-[calc(100dvh-1.5rem)] sm:p-2"
       >
-        <div className="pixel-cream-sheet max-h-[88vh] overflow-y-auto p-3.5 sm:p-5">
+        <div className="pixel-cream-sheet min-h-0 flex-1 overflow-y-auto p-3 sm:p-5">
           {/* Header */}
-          <div className="flex flex-wrap items-start justify-between gap-2 border-b-2 border-[#cbbd99] pb-3">
-            <div>
+          <div className="flex items-start justify-between gap-2 border-b-2 border-[#cbbd99] pb-3">
+            <div className="min-w-0 flex-1">
               <span className="font-pixel text-[8px] text-[#166534]">
-                ANALYTICS LAB · {compSource === "live" ? "LIVE /COMPARISON" : "VERIFIED BENCHMARK"}
+                LIVE MATCH SNAPSHOT · {input.runs}/{input.wickets} ({input.overs} OV)
               </span>
-              <h2 id="analytics-modal-title" className="mt-1 font-pixel text-xs sm:text-sm text-[#1f241c]">
-                ML Model Comparison & Match Analytics
+              <h2 id="analytics-modal-title" className="mt-1 font-pixel text-[10px] sm:text-sm text-[#1f241c]">
+                Current Match Analytics
               </h2>
             </div>
             <button
               type="button"
               onClick={onClose}
               aria-label="Close analytics modal"
-              className="flex min-h-[34px] min-w-[34px] items-center justify-center border-2 border-[#574b35] bg-[#e6dcc0] px-2 font-pixel text-[10px] text-[#1f241c] hover:bg-[#d8cbb0] focus:outline-none focus:ring-2 focus:ring-emerald-700"
+              className="flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center border-2 border-[#574b35] bg-[#e6dcc0] px-2 font-pixel text-[10px] text-[#1f241c] hover:bg-[#d8cbb0] focus:outline-none focus:ring-2 focus:ring-emerald-700"
             >
               ×
             </button>
           </div>
 
-          {/* Primary Tabs */}
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setActiveTab("comparison")}
-              className={`border-2 px-3 py-1.5 font-pixel text-[8px] sm:text-[9px] transition-colors ${
-                activeTab === "comparison"
-                  ? "border-[#14532d] bg-[#22c55e] text-[#052e16]"
-                  : "border-[#cbbd99] bg-[#e6dcc0] text-[#4b4231] hover:bg-[#dcd0b0]"
-              }`}
-            >
-              ML ALGORITHM COMPARISON
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("analytics")}
-              className={`border-2 px-3 py-1.5 font-pixel text-[8px] sm:text-[9px] transition-colors ${
-                activeTab === "analytics"
-                  ? "border-[#14532d] bg-[#22c55e] text-[#052e16]"
-                  : "border-[#cbbd99] bg-[#e6dcc0] text-[#4b4231] hover:bg-[#dcd0b0]"
-              }`}
-            >
-              MATCH & SCORE ANALYTICS
-            </button>
-          </div>
-
-          {activeTab === "comparison" ? (
-            <div className="mt-3.5 space-y-3.5">
-              {/* Dataset Meta (IPL T20 only, no T20I/ODI tabs) */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-2 border-[#cbbd99] bg-[#fbf7ec] p-3">
-                <div>
-                  <h3 className="font-pixel text-[8px] text-[#265917]">IPL T20 BENCHMARK</h3>
-                  <p className="mt-1 font-mono text-[11px] text-[#4b4231]">
-                    {comparison.dataset} · {comparison.split}
-                  </p>
-                </div>
-                <span className="border-2 border-[#14532d] bg-[#22c55e] px-2.5 py-1 font-pixel text-[8px] text-[#052e16]">
-                  IPL T20
-                </span>
-              </div>
-
-              {/* Comparison Table */}
-              <div className="border-2 border-[#cbbd99] bg-[#fbf7ec] p-3">
-                <h3 className="font-pixel text-[8px] text-[#265917]">
-                  3-MODEL COMPARISON (IPL T20)
-                </h3>
-                <div className="mt-2 overflow-x-auto">
-                  <table className="w-full min-w-[560px] font-mono text-xs">
-                    <thead>
-                      <tr className="border-b-2 border-[#cbbd99] text-[#4b4231]">
-                        <th className="py-1.5 pr-2 text-left">Model</th>
-                        <th className="py-1.5 pr-2 text-left">Config</th>
-                        <th className="py-1.5 pr-2 text-right">R²</th>
-                        <th className="py-1.5 pr-2 text-right">MAE</th>
-                        <th className="py-1.5 pr-2 text-right">RMSE</th>
-                        <th className="py-1.5 pr-2 text-right">±10 Runs</th>
-                        <th className="py-1.5 text-right">±20 Runs</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#e6dcc0] text-[#1f241c]">
-                      {comparison.algorithms.map((algo) => {
-                        const isHighlighted = modelType ? algo.id === modelType : algo.is_active;
-                        return (
-                          <tr
-                            key={algo.id}
-                            className={isHighlighted ? "bg-emerald-50/80 font-semibold" : ""}
-                          >
-                            <td className="py-2 pr-2">
-                              <span className={isHighlighted ? "text-[#166534] font-bold" : ""}>
-                                {algo.name}
-                              </span>
-                              {isHighlighted && (
-                                <span className="ml-1.5 inline-block border border-[#14532d] bg-[#22c55e] px-1 py-0.2 font-pixel text-[6px] text-[#052e16]">
-                                  {modelType ? "SELECTED" : "BEST R²"}
-                                </span>
-                              )}
-                            </td>
-                            <td className="py-2 pr-2 text-[11px] text-[#4b4231]">{algo.hyperparams}</td>
-                            <td className="py-2 pr-2 text-right font-bold text-[#166534]">
-                              {algo.r2.toFixed(2)}%
-                            </td>
-                            <td className="py-2 pr-2 text-right">{algo.mae.toFixed(2)}</td>
-                            <td className="py-2 pr-2 text-right">{algo.rmse.toFixed(2)}</td>
-                            <td className="py-2 pr-2 text-right">{algo.acc10.toFixed(2)}%</td>
-                            <td className="py-2 text-right">{algo.acc20.toFixed(2)}%</td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              {/* Horizontal Pixel Bar Charts: R2, MAE, RMSE */}
-              <div className="grid gap-3 md:grid-cols-3">
-                {/* R2 Chart (Higher is better) */}
-                <div className="border-2 border-[#cbbd99] bg-[#fbf7ec] p-3">
-                  <div className="flex items-center justify-between">
-                    <h4 className="font-pixel text-[8px] text-[#265917]">R² SCORE (%)</h4>
-                    <span className="font-mono text-[10px] text-[#4b4231]">Higher is better</span>
-                  </div>
-                  <div className="mt-2.5 space-y-2">
-                    {comparison.algorithms.map((algo) => {
-                      const isHighlighted = modelType ? algo.id === modelType : algo.is_active;
-                      return (
-                        <div key={algo.id}>
-                          <div className="flex justify-between font-mono text-[11px]">
-                            <span className="truncate pr-2 text-[#1f241c]">{algo.name}</span>
-                            <span className="font-bold text-[#166534]">{algo.r2.toFixed(2)}%</span>
-                          </div>
-                          <div className="mt-0.5 h-3 border border-[#a89b7c] bg-[#e6dcc0] p-0.5">
-                            <div
-                              className={`h-full transition-all duration-300 ${
-                                isHighlighted ? "bg-[#16a34a]" : "bg-[#78716c]"
-                              }`}
-                              style={{ width: `${Math.min(100, algo.r2)}%` }}
-                            />
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* MAE Chart (Lower is better) */}
-                <div className="border-2 border-[#cbbd99] bg-[#fbf7ec] p-3">
-                  <div className="flex items-center justify-between">
-                    <h4 className="font-pixel text-[8px] text-[#265917]">MAE (RUNS)</h4>
-                    <span className="font-mono text-[10px] text-[#4b4231]">Lower is better</span>
-                  </div>
-                  <div className="mt-2.5 space-y-2">
-                    {comparison.algorithms.map((algo) => {
-                      const isHighlighted = modelType ? algo.id === modelType : algo.is_active;
-                      return (
-                        <div key={algo.id}>
-                          <div className="flex justify-between font-mono text-[11px]">
-                            <span className="truncate pr-2 text-[#1f241c]">{algo.name}</span>
-                            <span className="font-bold text-[#b45309]">{algo.mae.toFixed(2)}</span>
-                          </div>
-                          <div className="mt-0.5 h-3 border border-[#a89b7c] bg-[#e6dcc0] p-0.5">
-                            <div
-                              className={`h-full transition-all duration-300 ${
-                                isHighlighted ? "bg-[#16a34a]" : "bg-[#d97706]"
-                              }`}
-                              style={{ width: `${Math.min(100, (algo.mae / maxMae) * 100)}%` }}
-                            />
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* RMSE Chart (Lower is better) */}
-                <div className="border-2 border-[#cbbd99] bg-[#fbf7ec] p-3">
-                  <div className="flex items-center justify-between">
-                    <h4 className="font-pixel text-[8px] text-[#265917]">RMSE (RUNS)</h4>
-                    <span className="font-mono text-[10px] text-[#4b4231]">Lower is better</span>
-                  </div>
-                  <div className="mt-2.5 space-y-2">
-                    {comparison.algorithms.map((algo) => {
-                      const isHighlighted = modelType ? algo.id === modelType : algo.is_active;
-                      return (
-                        <div key={algo.id}>
-                          <div className="flex justify-between font-mono text-[11px]">
-                            <span className="truncate pr-2 text-[#1f241c]">{algo.name}</span>
-                            <span className="font-bold text-[#9f1239]">{algo.rmse.toFixed(2)}</span>
-                          </div>
-                          <div className="mt-0.5 h-3 border border-[#a89b7c] bg-[#e6dcc0] p-0.5">
-                            <div
-                              className={`h-full transition-all duration-300 ${
-                                isHighlighted ? "bg-[#16a34a]" : "bg-[#be123c]"
-                              }`}
-                              style={{ width: `${Math.min(100, (algo.rmse / maxRmse) * 100)}%` }}
-                            />
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="mt-3.5 space-y-3.5">
+          <div className="mt-3.5 space-y-3.5">
               {/* Current Match State Insights */}
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
                 <div className="border-2 border-[#cbbd99] bg-[#fbf7ec] p-2.5">
                   <div className="font-pixel text-[7px] text-[#4b4231]">CURRENT SCORE</div>
                   <div className="mt-1 font-mono text-base font-bold text-[#1f241c]">
@@ -494,7 +261,7 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
                 <div className="mt-2 overflow-x-auto">
                   <svg
                     viewBox={`0 0 ${chart.W} ${chart.H}`}
-                    className="h-48 w-full min-w-[360px]"
+                    className="h-44 w-full sm:h-48"
                     role="img"
                     aria-label="Run rate projection curve"
                   >
@@ -620,83 +387,45 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
                 </div>
               </div>
 
-              {/* Phase-wise Breakdown + Feature Importance */}
-              <div className="grid gap-3 md:grid-cols-2">
-                {/* Phase-wise Scoring Breakdown */}
-                <div className="border-2 border-[#cbbd99] bg-[#fbf7ec] p-3">
-                  <h3 className="font-pixel text-[8px] text-[#265917]">
-                    PHASE-WISE SCORING BREAKDOWN
-                  </h3>
-                  <div className="mt-2.5 space-y-2.5">
-                    {phaseBreakdown.map((p) => (
-                      <div key={p.name} className="border border-[#cbbd99] bg-[#f4edd8] p-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-xs font-bold text-[#1f241c]">
-                            {p.name} ({p.start}–{p.end} ov)
-                          </span>
-                          <span
-                            className={`border px-1.5 py-0.5 font-pixel text-[6px] ${
-                              p.status === "COMPLETED"
-                                ? "border-[#14532d] bg-[#22c55e] text-[#052e16]"
-                                : p.status === "IN PROGRESS"
-                                ? "border-amber-700 bg-amber-300 text-amber-950"
-                                : "border-[#a89b7c] bg-[#e6dcc0] text-[#4b4231]"
-                            }`}
-                          >
-                            {p.status}
-                          </span>
-                        </div>
-                        <div className="mt-1 flex justify-between font-mono text-[11px] text-[#332d21]">
-                          <span>Est. Runs: {p.totalPhaseRuns}</span>
-                          <span>Rate: {p.phaseRate.toFixed(2)} RPO</span>
-                        </div>
-                        <div className="mt-1 h-2.5 border border-[#a89b7c] bg-[#e6dcc0] p-0.5">
-                          <div
-                            className="h-full bg-[#16a34a]"
-                            style={{ width: `${p.progressPct}%` }}
-                          />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Feature Importance Bars */}
-                <div className="border-2 border-[#cbbd99] bg-[#fbf7ec] p-3">
-                  <h3 className="font-pixel text-[8px] text-[#265917]">
-                    FEATURE IMPORTANCE ({fmtConfig.shortLabel})
-                  </h3>
-                  <p className="mt-1 font-mono text-[11px] text-[#4b4231]">
-                    Random Forest feature weights driving this prediction:
-                  </p>
-                  <div className="mt-2.5 space-y-2">
-                    {sortedImportances.map(([feature, weight]) => {
-                      const pct = Math.round(weight * 1000) / 10;
-                      return (
-                        <div
-                          key={feature}
-                          className="grid grid-cols-[88px_1fr_46px] items-center gap-2"
+              {/* Phase-wise Scoring Breakdown */}
+              <div className="border-2 border-[#cbbd99] bg-[#fbf7ec] p-3">
+                <h3 className="font-pixel text-[8px] text-[#265917]">
+                  PHASE-WISE SCORING BREAKDOWN
+                </h3>
+                <div className="mt-2.5 grid gap-2.5 sm:grid-cols-3">
+                  {phaseBreakdown.map((p) => (
+                    <div key={p.name} className="border border-[#cbbd99] bg-[#f4edd8] p-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono text-xs font-bold text-[#1f241c]">
+                          {p.name} ({p.start}–{p.end} ov)
+                        </span>
+                        <span
+                          className={`border px-1.5 py-0.5 font-pixel text-[6px] ${
+                            p.status === "COMPLETED"
+                              ? "border-[#14532d] bg-[#22c55e] text-[#052e16]"
+                              : p.status === "IN PROGRESS"
+                              ? "border-amber-700 bg-amber-300 text-amber-950"
+                              : "border-[#a89b7c] bg-[#e6dcc0] text-[#4b4231]"
+                          }`}
                         >
-                          <span className="font-mono text-xs font-semibold text-[#1f241c]">
-                            {FEATURE_LABELS[feature]}
-                          </span>
-                          <div className="h-3.5 border border-[#a89b7c] bg-[#e6dcc0] p-0.5">
-                            <div
-                              className="h-full bg-[#16a34a] transition-all duration-300"
-                              style={{ width: `${Math.min(100, pct * 2.4)}%` }}
-                            />
-                          </div>
-                          <span className="text-right font-mono text-xs font-bold text-[#166534]">
-                            {pct.toFixed(1)}%
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
+                          {p.status}
+                        </span>
+                      </div>
+                      <div className="mt-1 flex justify-between font-mono text-[11px] text-[#332d21]">
+                        <span>Est. Runs: {p.totalPhaseRuns}</span>
+                        <span>Rate: {p.phaseRate.toFixed(2)} RPO</span>
+                      </div>
+                      <div className="mt-1 h-2.5 border border-[#a89b7c] bg-[#e6dcc0] p-0.5">
+                        <div
+                          className="h-full bg-[#16a34a]"
+                          style={{ width: `${p.progressPct}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>
-          )}
         </div>
       </motion.div>
     </div>

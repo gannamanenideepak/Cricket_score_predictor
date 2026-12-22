@@ -222,12 +222,32 @@ export function createPlayerRig(
       batPivot.position.set(-0.04, -0.62, 0.14);
       const batGroup = new THREE.Group();
       batGroup.rotation.x = Math.PI * 0.22;
-      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.38, 0.1), batHandleMat);
-      handle.position.set(0, -0.05, 0);
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.95, 0.08), batWoodMat);
-      blade.position.set(0, -0.7, 0);
+
+      const gripOrangeMat = new THREE.MeshLambertMaterial({ color: 0xff5a00 });
+      const batToeMat = new THREE.MeshLambertMaterial({ color: 0x18181b });
+
+      // Grip & handle
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.36, 0.11), batHandleMat);
+      handle.position.set(0, -0.04, 0);
+      const gripBand = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.12), gripOrangeMat);
+      gripBand.position.set(0, -0.08, 0);
+
+      // Wide willow blade + raised spine + SRH orange sticker + toe guard
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.96, 0.13), batWoodMat);
+      blade.position.set(0, -0.70, 0);
       blade.castShadow = true;
-      batGroup.add(handle, blade);
+
+      const spine = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.82, 0.06), batWoodMat);
+      spine.position.set(0, -0.68, -0.08);
+      spine.castShadow = true;
+
+      const sticker = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.28, 0.14), gripOrangeMat);
+      sticker.position.set(0, -0.56, 0);
+
+      const toeGuard = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.09, 0.14), batToeMat);
+      toeGuard.position.set(0, -1.16, 0);
+
+      batGroup.add(handle, gripBand, blade, spine, sticker, toeGuard);
       batPivot.add(batGroup);
       piv.add(batPivot);
     }

@@ -106,7 +106,7 @@ export const GuessGameModal: React.FC<GuessGameModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Guess the Score Challenge"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm sm:p-6"
+      className="safe-pad-x fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2 backdrop-blur-sm sm:p-3"
       onClick={onClose}
     >
       <motion.div
@@ -115,14 +115,14 @@ export const GuessGameModal: React.FC<GuessGameModalProps> = ({
         exit={reducedMotion ? undefined : { opacity: 0, scale: 0.96 }}
         transition={{ duration: 0.18 }}
         onClick={(e) => e.stopPropagation()}
-        className="max-h-[90vh] w-full max-w-5xl overflow-y-auto border-4 border-[#5b3d1e] bg-[#f4edd8] p-1 shadow-[0_24px_60px_rgba(0,0,0,0.75)]"
+        className="flex max-h-[calc(100dvh-1rem)] w-full max-w-5xl flex-col overflow-hidden border-4 border-[#5b3d1e] bg-[#f4edd8] p-1 shadow-[0_24px_60px_rgba(0,0,0,0.75)]"
       >
-        <div className="border-2 border-[#a89b7c] bg-[#f4edd8] p-4 sm:p-5 text-[#221d14]">
+        <div className="min-h-0 flex-1 overflow-y-auto border-2 border-[#a89b7c] bg-[#f4edd8] p-3 text-[#221d14] sm:p-5">
           {/* Header */}
-          <div className="flex flex-wrap items-start justify-between gap-3 border-b-2 border-[#cbbd99] pb-3">
-            <div>
+          <div className="flex items-start justify-between gap-2 border-b-2 border-[#cbbd99] pb-3">
+            <div className="min-w-0 flex-1">
               {playerName && (
-                <p className="font-pixel text-[9px] text-[#9a3412]">
+                <p className="break-all font-pixel text-[8px] text-[#9a3412] sm:text-[9px]">
                   PLAYER: {playerName.toUpperCase()}{" "}
                   <button
                     type="button"
@@ -130,13 +130,13 @@ export const GuessGameModal: React.FC<GuessGameModalProps> = ({
                       setNameInput(playerName);
                       onSetPlayerName("");
                     }}
-                    className="ml-2 font-sans text-[11px] font-semibold underline hover:text-[#166534]"
+                    className="ml-1 inline-block px-1.5 py-0.5 font-sans text-[11px] font-semibold underline hover:text-[#166534]"
                   >
                     Switch
                   </button>
                 </p>
               )}
-              <h2 className="mt-1 font-pixel text-xs sm:text-sm text-[#1f241c]">
+              <h2 className="mt-1 font-pixel text-[10px] text-[#1f241c] sm:text-sm">
                 GUESS THE SCORE · BEAT THE LSTM
               </h2>
               <p className="mt-1 text-xs text-[#4b4231]">
@@ -148,7 +148,7 @@ export const GuessGameModal: React.FC<GuessGameModalProps> = ({
               type="button"
               aria-label="Close Guess the Score modal"
               onClick={onClose}
-              className="flex min-h-[32px] min-w-[32px] items-center justify-center border-2 border-[#574b35] bg-[#e6dcc0] px-2 font-pixel text-[10px] text-[#1f241c] hover:bg-[#d8cbb0]"
+              className="flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center border-2 border-[#574b35] bg-[#e6dcc0] px-2 font-pixel text-[10px] text-[#1f241c] hover:bg-[#d8cbb0]"
             >
               ×
             </button>
@@ -163,16 +163,16 @@ export const GuessGameModal: React.FC<GuessGameModalProps> = ({
           {/* Main 2-column layout: Game on Left, Global Top 10 always visible on Right */}
           <div className="mt-3.5 grid gap-4 lg:grid-cols-[1fr_270px]">
             {/* Left Column: Name Gate OR Questions OR Reveal */}
-            <div>
+            <div className="min-w-0">
               {!playerName ? (
                 <form
                   onSubmit={handleSaveName}
                   className="border-2 border-[#cbbd99] bg-[#fbf7ec] p-5 text-center"
                 >
-                  <p className="font-pixel text-[10px] text-[#265917]">ENTER YOUR NAME TO PLAY</p>
+                  <p className="font-pixel text-[10px] text-[#265917]">ENTER YOUR TWITTER NAME</p>
                   <p className="mt-1.5 text-xs text-[#4b4231]">
-                    Your name will be saved for this game and all upcoming cricket challenges on
-                    this device.
+                    Enter your Twitter / X name — saved for this game and all Crease Master
+                    challenges on this device.
                   </p>
                   <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
                     <input
@@ -180,14 +180,14 @@ export const GuessGameModal: React.FC<GuessGameModalProps> = ({
                       maxLength={24}
                       required
                       autoFocus
-                      placeholder="e.g. Manoj"
+                      placeholder="e.g. @Manoj_SRH"
                       value={nameInput}
                       onChange={(e) => setNameInput(e.target.value)}
-                      className="w-56 border-2 border-[#574b35] bg-white px-3 py-2 font-mono text-sm font-bold text-[#1f241c] focus:border-[#166534] focus:outline-none"
+                      className="w-full max-w-[14rem] border-2 border-[#574b35] bg-white px-3 py-2 font-mono text-base font-bold text-[#1f241c] focus:border-[#166534] focus:outline-none sm:w-56 sm:text-sm"
                     />
                     <button
                       type="submit"
-                      className="border-2 border-[#14532d] bg-[#22c55e] px-4 py-2 font-pixel text-[9px] text-[#052e16] hover:bg-[#16a34a]"
+                      className="w-full border-2 border-[#14532d] bg-[#22c55e] px-4 py-2 font-pixel text-[9px] text-[#052e16] hover:bg-[#16a34a] sm:w-auto"
                     >
                       START GAME →
                     </button>
@@ -205,7 +205,7 @@ export const GuessGameModal: React.FC<GuessGameModalProps> = ({
                         key={q.snapshot_id}
                         className="border-2 border-[#cbbd99] bg-[#fbf7ec] p-3"
                       >
-                        <div className="flex items-center justify-between border-b border-[#e6dcc0] pb-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-1 border-b border-[#e6dcc0] pb-1.5">
                           <span className="font-pixel text-[8px] text-[#265917]">
                             MATCH {idx + 1} OF 2 (50 MARKS)
                           </span>
@@ -270,9 +270,9 @@ export const GuessGameModal: React.FC<GuessGameModalProps> = ({
               ) : result ? (
                 <div className="space-y-3">
                   {/* Summary Banner (without rank number) */}
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-2 border-[#166534] bg-[#dcfce7] p-3">
-                    <div>
-                      <p className="font-pixel text-[10px] text-[#14532d]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-2 border-[#166534] bg-[#dcfce7] p-3">
+                    <div className="min-w-0">
+                      <p className="font-pixel text-[8.5px] text-[#14532d] sm:text-[10px]">
                         YOUR ROUND SCORE: {result.user_total_score} / 100
                       </p>
                       <p className="mt-1 font-mono text-xs text-[#166534]">
@@ -294,7 +294,7 @@ export const GuessGameModal: React.FC<GuessGameModalProps> = ({
                         key={r.snapshot_id}
                         className="border-2 border-[#cbbd99] bg-[#fbf7ec] p-3"
                       >
-                        <div className="flex items-center justify-between border-b border-[#e6dcc0] pb-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-1 border-b border-[#e6dcc0] pb-1.5">
                           <span className="font-pixel text-[8px] text-[#265917]">
                             MATCH {idx + 1} REVEAL
                           </span>
@@ -352,7 +352,7 @@ export const GuessGameModal: React.FC<GuessGameModalProps> = ({
                     <button
                       type="button"
                       onClick={loadNewRound}
-                      className="border-2 border-[#14532d] bg-[#22c55e] px-4 py-2 font-pixel text-[9px] text-[#052e16] hover:bg-[#16a34a]"
+                      className="w-full border-2 border-[#14532d] bg-[#22c55e] px-3 py-2 font-pixel text-[7.5px] text-[#052e16] hover:bg-[#16a34a] sm:w-auto sm:px-4 sm:text-[9px]"
                     >
                       PLAY AGAIN (2 NEW MATCHES) →
                     </button>
@@ -362,7 +362,7 @@ export const GuessGameModal: React.FC<GuessGameModalProps> = ({
             </div>
 
             {/* Right Column: Global Top 10 Leaderboard always visible */}
-            <div className="border-2 border-[#cbbd99] bg-[#fbf7ec] p-3">
+            <div className="min-w-0 border-2 border-[#cbbd99] bg-[#fbf7ec] p-3">
               <h3 className="font-pixel text-[8px] text-[#265917]">
                 GLOBAL TOP 10 · GUESS SCORE
               </h3>
@@ -371,7 +371,8 @@ export const GuessGameModal: React.FC<GuessGameModalProps> = ({
                   No scores yet. Play a round to claim #1!
                 </p>
               ) : (
-                <table className="mt-2 w-full font-mono text-xs">
+                <div className="mt-2 overflow-x-auto">
+                <table className="w-full font-mono text-xs">
                   <thead>
                     <tr className="border-b-2 border-[#cbbd99] text-[#4b4231]">
                       <th className="py-1 text-left">#</th>
@@ -387,7 +388,7 @@ export const GuessGameModal: React.FC<GuessGameModalProps> = ({
                       return (
                         <tr key={entry.player_name} className={isMe ? "bg-emerald-50 font-bold" : ""}>
                           <td className="py-1.5 pr-1">#{entry.rank}</td>
-                          <td className="max-w-[120px] truncate py-1.5 pr-1">
+                          <td className="max-w-[160px] truncate py-1.5 pr-1 lg:max-w-[120px]">
                             {entry.player_name}
                             {isMe && <span className="ml-1 text-[#166534]">(You)</span>}
                           </td>
@@ -399,6 +400,7 @@ export const GuessGameModal: React.FC<GuessGameModalProps> = ({
                     })}
                   </tbody>
                 </table>
+                </div>
               )}
             </div>
           </div>

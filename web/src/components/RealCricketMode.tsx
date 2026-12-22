@@ -1,797 +1,1172 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
+import { buildVoxelStadium, ScoreboardEventBanner } from "../voxel/stadiumBuilder";
+import { createVoxelTextures } from "../voxel/textures";
+import { animateRig, BattingShotType, createPlayerRig, RigPose } from "../voxel/playerRig";
+import {
+  BallRigidBody,
+  BOUNDARY_RADIUS,
+  checkStumpCollision,
+  createPhysicalDelivery,
+  DeliveryPhysicsConfig,
+  PITCH_GROUND_Y,
+  predictFirstBounce,
+  resolveBatBallContact,
+  stepBallPhysics,
+  STUMP_X,
+} from "../voxel/cricketPhysics";
+import {
+  SuperOverBallOutcome,
+  SuperOverBanner,
+  SuperOverBattingMode,
+  SuperOverHud,
+  SuperOverLeaderboardEntry,
+  SuperOverPhase,
+  SuperOverShot,
+} from "./SuperOverHud";
+import {
+  playBatCrack,
+  playCrowdCheer,
+  playWicketStumps,
+  preloadSuperOverAudio,
+  stopActiveEventSounds,
+} from "../utils/sound";
+
+const API_BASE =
+  (import.meta as unknown as { env?: { VITE_API_URL?: string } }).env?.VITE_API_URL ||
+  "http://127.0.0.1:8002";
+const PLAYER_NAME_KEY = "crease_player_name";
 
 export interface RealCricketModeProps {
   onClose: () => void;
   reducedMotion?: boolean;
 }
 
-type DeliveryType = "yorker" | "good" | "bouncer" | "spin";
-type ShotType = "cover" | "pull" | "loft" | "sweep";
-type Phase = "ready" | "runup" | "flight" | "hit" | "result" | "gameover";
+const MAX_BALLS = 6;
+const MAX_WICKETS = 2;
+const PERFECT_ZONE = { start: 0.72, end: 0.92 };
+const STRIKER_MIN_Z = -1.25;
+const STRIKER_MAX_Z = 1.35;
+const STRIKER_DEFAULT_Z = 0.42;
 
-interface DeliverySpec {
-  type: DeliveryType;
-  label: string;
-  speedKmh: number;
-  bounceZ: number; // -10 (bowler) to +10 (batter)
-  bounceX: number;
-  targetX: number;
-  targetY: number; // height at batter crease
-  flightDurationMs: number;
-  idealShots: ShotType[];
-  markerColor: number;
-}
+const KEEPER_CAM_POS = new THREE.Vector3(-22.0, 5.2, 0.0);
+const KEEPER_CAM_LOOK = new THREE.Vector3(6.0, 0.8, 0.0);
+const BALL_RELEASE_POS = new THREE.Vector3(14.2, 2.1, 0.65);
+const STRIKER_CREASE_X = -12.8;
+const KEEPER_POS = new THREE.Vector3(-16.8, 0.14, 0.0);
 
-const DELIVERY_SPECS: Record<DeliveryType, Omit<DeliverySpec, "bounceX" | "targetX">> = {
-  yorker: {
-    type: "yorker",
-    label: "YORKER",
-    speedKmh: 146,
-    bounceZ: 7.4,
-    targetY: 0.22,
-    flightDurationMs: 980,
-    idealShots: ["cover", "sweep", "loft"],
-    markerColor: 0xef4444,
-  },
-  good: {
-    type: "good",
-    label: "GOOD LENGTH",
-    speedKmh: 138,
-    bounceZ: 2.8,
-    targetY: 0.85,
-    flightDurationMs: 1080,
-    idealShots: ["cover", "loft"],
-    markerColor: 0xfacc15,
-  },
-  bouncer: {
-    type: "bouncer",
-    label: "BOUNCER",
-    speedKmh: 144,
-    bounceZ: -2.2,
-    targetY: 1.55,
-    flightDurationMs: 1020,
-    idealShots: ["pull"],
-    markerColor: 0xf97316,
-  },
-  spin: {
-    type: "spin",
-    label: "SPIN TURN",
-    speedKmh: 86,
-    bounceZ: 4.5,
-    targetY: 0.72,
-    flightDurationMs: 1360,
-    idealShots: ["sweep", "loft", "cover"],
-    markerColor: 0x38bdf8,
-  },
+const SHOT_TO_RIG_POSE: Record<SuperOverShot, BattingShotType> = {
+  cover: "cover_drive",
+  ondrive: "on_drive",
+  punch: "back_foot_punch",
+  defense: "forward_defense",
+  pull: "pull_shot",
+  loft: "straight_drive",
+  sweep: "sweep",
 };
 
-const SHOT_INFO: Record<
-  ShotType,
-  { label: string; keyHint: string; bestAgainst: string }
-> = {
-  cover: { label: "Cover Drive", keyHint: "→ / D", bestAgainst: "Good / Yorker" },
-  pull: { label: "Pull Shot", keyHint: "← / A", bestAgainst: "Bouncer" },
-  loft: { label: "Straight Loft", keyHint: "↑ / W", bestAgainst: "Good / Spin" },
-  sweep: { label: "Sweep", keyHint: "↓ / S", bestAgainst: "Spin / Yorker" },
-};
+const BOWLER_START_POS = new THREE.Vector3(23.0, 0.14, 0.85);
+const BOWLER_RELEASE_POS = new THREE.Vector3(14.4, 0.14, 0.65);
+const NON_STRIKER_HOME_X = 12.8;
+const NON_STRIKER_Z = -1.55;
 
-function createDelivery(): DeliverySpec {
-  const types: DeliveryType[] = ["yorker", "good", "bouncer", "spin"];
-  const type = types[Math.floor(Math.random() * types.length)];
-  const base = DELIVERY_SPECS[type];
-  const bounceX =
-    type === "spin" ? (Math.random() < 0.5 ? 0.55 : -0.45) : (Math.random() - 0.5) * 0.5;
-  const targetX =
-    type === "spin"
-      ? bounceX + (bounceX > 0 ? -0.55 : 0.55)
-      : bounceX + (Math.random() - 0.5) * 0.25;
-  return { ...base, bounceX, targetX };
-}
+const FIELDER_COORDS: Array<[number, number]> = [
+  [14.5, 11.5],   // Mid-Off
+  [14.5, -11.5],  // Mid-On
+  [3.5, 16.5],    // Extra Cover
+  [3.5, -16.5],   // Mid-Wicket
+  [29, -24],      // Long-On
+];
 
-/** Tiny self-contained Web Audio arcade feedback (bat crack / wicket / cheer) */
-function playArcadeSfx(kind: "bat" | "six" | "wicket") {
-  try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-
-    const now = ctx.currentTime;
-    if (kind === "bat") {
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(220, now);
-      osc.frequency.exponentialRampToValueAtTime(70, now + 0.09);
-      gain.gain.setValueAtTime(0.22, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
-      osc.start(now);
-      osc.stop(now + 0.11);
-    } else if (kind === "six") {
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(440, now);
-      osc.frequency.exponentialRampToValueAtTime(880, now + 0.18);
-      gain.gain.setValueAtTime(0.18, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
-      osc.start(now);
-      osc.stop(now + 0.26);
-    } else {
-      osc.type = "sawtooth";
-      osc.frequency.setValueAtTime(190, now);
-      osc.frequency.exponentialRampToValueAtTime(55, now + 0.26);
-      gain.gain.setValueAtTime(0.2, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
-      osc.start(now);
-      osc.stop(now + 0.29);
-    }
-    setTimeout(() => {
-      ctx.close().catch(() => {});
-    }, 350);
-  } catch {
-    // Ignore audio errors when blocked
+function playArcadeSfx(kind: "bat" | "four" | "six" | "wicket"): void {
+  if (kind === "bat") {
+    playBatCrack(true);
+  } else if (kind === "four") {
+    playBatCrack(true);
+    playCrowdCheer(true, "4", true);
+  } else if (kind === "six") {
+    playBatCrack(true);
+    playCrowdCheer(true, "6", true);
+  } else {
+    playWicketStumps(true);
   }
 }
 
-const MAX_WICKETS = 3;
+function formatOvers(balls: number): string {
+  const completed = Math.floor(balls / 6);
+  const rem = balls % 6;
+  return `${completed}.${rem}`;
+}
 
 export const RealCricketMode: React.FC<RealCricketModeProps> = ({
   onClose,
   reducedMotion = false,
 }) => {
-  const mountRef = useRef<HTMLDivElement | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  const [playerName, setPlayerName] = useState<string>(() => {
+    if (typeof window === "undefined") return "";
+    return window.localStorage.getItem(PLAYER_NAME_KEY) || "";
+  });
+  const [leaderboard, setLeaderboard] = useState<SuperOverLeaderboardEntry[]>([]);
+  const [playerRank, setPlayerRank] = useState<number | null>(null);
+  const [isTop10, setIsTop10] = useState(false);
 
   const [runs, setRuns] = useState(0);
-  const [balls, setBalls] = useState(0);
   const [wickets, setWickets] = useState(0);
-  const [lastResults, setLastResults] = useState<string[]>([]);
-  const [selectedShot, setSelectedShot] = useState<ShotType>("cover");
-  const [phase, setPhase] = useState<Phase>("ready");
-  const [delivery, setDelivery] = useState<DeliverySpec>(() => createDelivery());
-  const [timingProgress, setTimingProgress] = useState(0); // 0..1
-  const [banner, setBanner] = useState<{ text: string; tone: string }>({
-    text: "SELECT SHOT & PRESS SPACE TO HIT",
-    tone: "text-amber-300",
+  const [balls, setBalls] = useState(0);
+  const [fours, setFours] = useState(0);
+  const [sixes, setSixes] = useState(0);
+  const [ballResults, setBallResults] = useState<SuperOverBallOutcome[]>([]);
+  const [phase, setPhase] = useState<SuperOverPhase>("ready");
+  const [battingMode, setBattingMode] = useState<SuperOverBattingMode>("defense");
+  const [selectedShot, setSelectedShot] = useState<SuperOverShot>("cover");
+  const [timingProgress, setTimingProgress] = useState(0);
+  const [banner, setBanner] = useState<SuperOverBanner | null>(() => {
+    const existing =
+      typeof window !== "undefined" ? window.localStorage.getItem(PLAYER_NAME_KEY) || "" : "";
+    return {
+      text: existing ? `Playing as ${existing}` : "READY AT UPPAL",
+      subtext: "Click BOWL! then press a shot button to bat",
+      tone: "neutral",
+      visible: true,
+    };
   });
+  const [isNight, setIsNight] = useState(false);
 
-  // Mutable refs for 60fps Three.js loop
-  const gameRef = useRef({
-    phase: "ready" as Phase,
-    delivery: createDelivery(),
-    selectedShot: "cover" as ShotType,
-    phaseStart: performance.now(),
-    hitVel: new THREE.Vector3(),
-    hitPos: new THREE.Vector3(),
-    batSwingTime: -1,
-    stumpsBroken: false,
-    wickets: 0,
-  });
-
+  // Preload SRH anthem + crowd cheer and fetch Global Top 10 leaderboard on mount
   useEffect(() => {
-    gameRef.current.selectedShot = selectedShot;
-  }, [selectedShot]);
+    preloadSuperOverAudio();
+    fetch(`${API_BASE}/leaderboard?game=super_over&limit=10`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data && Array.isArray(data.leaderboard)) {
+          setLeaderboard(data.leaderboard);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
-  const startNextBall = useCallback(() => {
-    const nextDel = createDelivery();
-    gameRef.current.delivery = nextDel;
-    gameRef.current.phase = "runup";
-    gameRef.current.phaseStart = performance.now();
-    gameRef.current.batSwingTime = -1;
-    gameRef.current.stumpsBroken = false;
-    setDelivery(nextDel);
-    setPhase("runup");
-    setTimingProgress(0);
+  const handleSavePlayerName = useCallback((name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(PLAYER_NAME_KEY, trimmed);
+    }
+    setPlayerName(trimmed);
     setBanner({
-      text: `${nextDel.label} · ${nextDel.speedKmh} KM/H — GET READY!`,
-      tone: "text-cyan-300",
+      text: `Playing as ${trimmed}`,
+      subtext: "Click BOWL! then press a shot button to bat",
+      tone: "neutral",
+      visible: true,
     });
   }, []);
 
-  const resetMatch = useCallback(() => {
-    setRuns(0);
-    setBalls(0);
-    setWickets(0);
-    setLastResults([]);
-    gameRef.current.wickets = 0;
-    startNextBall();
-  }, [startNextBall]);
+  // Submit Super Over score when phase transitions to gameover
+  const submittedRef = useRef(false);
+  useEffect(() => {
+    if (phase !== "gameover") {
+      submittedRef.current = false;
+      return;
+    }
+    if (submittedRef.current || !playerName) return;
+    submittedRef.current = true;
+
+    fetch(`${API_BASE}/game/super-over/submit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        player_name: playerName,
+        runs,
+        wickets,
+        balls,
+      }),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!data) return;
+        if (Array.isArray(data.leaderboard)) setLeaderboard(data.leaderboard);
+        if (typeof data.rank === "number") setPlayerRank(data.rank);
+        setIsTop10(Boolean(data.is_top10));
+      })
+      .catch(() => {});
+  }, [phase, playerName, runs, wickets, balls]);
+
+  // Mutable simulation state shared with the Three.js real-time physics loop
+  const simRef = useRef<{
+    phase: SuperOverPhase;
+    battingMode: SuperOverBattingMode;
+    selectedShot: SuperOverShot;
+    strikerZ: number;
+    isNight: boolean;
+    reducedMotion: boolean;
+    runs: number;
+    wickets: number;
+    balls: number;
+    ballResults: SuperOverBallOutcome[];
+    lastOutcome: SuperOverBallOutcome;
+    playerName: string;
+    hitResolved: boolean;
+    delivery: DeliveryPhysicsConfig;
+    bouncePoint: THREE.Vector3;
+    ballBody: BallRigidBody;
+    phaseElapsedMs: number;
+    runupDurationMs: number;
+    swingTriggered: boolean;
+    swingProgress: number;
+    resultDurationMs: number;
+    umpirePose: RigPose;
+    crowdExcitement: number;
+    wicketCelebrate: boolean;
+    cameraShake: number;
+    pendingEventBanner: ScoreboardEventBanner | null;
+    scoreboardDirty: boolean;
+    resetStumpsRequested: boolean;
+    scatterStumpsRequested: boolean;
+  }>({
+    phase: "ready",
+    battingMode: "defense",
+    selectedShot: "cover",
+    strikerZ: STRIKER_DEFAULT_Z,
+    isNight: false,
+    reducedMotion,
+    runs: 0,
+    wickets: 0,
+    balls: 0,
+    ballResults: [],
+    lastOutcome: "0",
+    playerName: "",
+    hitResolved: false,
+    delivery: createPhysicalDelivery(BALL_RELEASE_POS),
+    bouncePoint: new THREE.Vector3(-4, PITCH_GROUND_Y + 0.04, 0),
+    ballBody: {
+      pos: BALL_RELEASE_POS.clone(),
+      vel: new THREE.Vector3(),
+      spin: new THREE.Vector3(),
+      bounces: 0,
+      lastBouncePos: null,
+      active: false,
+    },
+    phaseElapsedMs: 0,
+    runupDurationMs: 650,
+    swingTriggered: false,
+    swingProgress: 0,
+    resultDurationMs: 1500,
+    umpirePose: "idle",
+    crowdExcitement: 0.12,
+    wicketCelebrate: false,
+    cameraShake: 0,
+    pendingEventBanner: null,
+    scoreboardDirty: true,
+    resetStumpsRequested: false,
+    scatterStumpsRequested: false,
+  });
+
+  simRef.current.isNight = isNight;
+  simRef.current.reducedMotion = reducedMotion;
+  simRef.current.playerName = playerName;
+
+  const moveCrease = useCallback((dir: -1 | 1) => {
+    const sim = simRef.current;
+    if (sim.phase === "ready" || sim.phase === "runup" || sim.phase === "flight") {
+      sim.strikerZ = THREE.MathUtils.clamp(
+        sim.strikerZ + dir * 0.24,
+        STRIKER_MIN_Z,
+        STRIKER_MAX_Z
+      );
+    }
+  }, []);
+
+  const selectBattingMode = useCallback((mode: SuperOverBattingMode) => {
+    setBattingMode(mode);
+    simRef.current.battingMode = mode;
+  }, []);
 
   const resolveOutcome = useCallback(
     (
-      outcomeRuns: number,
-      isWicket: boolean,
-      label: string,
-      tone: string,
-      shotVec: THREE.Vector3
+      outcome: SuperOverBallOutcome,
+      bannerText: string,
+      subtext: string,
+      tone: SuperOverBanner["tone"],
+      umpPose: RigPose,
+      sbBanner: ScoreboardEventBanner | null
     ) => {
-      const g = gameRef.current;
-      g.phase = isWicket && g.wickets + 1 >= MAX_WICKETS ? "gameover" : "hit";
-      g.phaseStart = performance.now();
-      g.hitVel.copy(shotVec);
+      const sim = simRef.current;
+      const runDelta =
+        outcome === "6"
+          ? 6
+          : outcome === "4"
+            ? 4
+            : outcome === "2"
+              ? 2
+              : outcome === "1"
+                ? 1
+                : 0;
+      const wicketDelta = outcome === "W" ? 1 : 0;
 
-      setBalls((b) => b + 1);
-      if (isWicket) {
-        g.stumpsBroken = true;
-        g.wickets += 1;
-        setWickets(g.wickets);
-        setLastResults((r) => [...r.slice(-5), "W"]);
-        playArcadeSfx("wicket");
-      } else {
-        setRuns((r) => r + outcomeRuns);
-        setLastResults((r) => [
-          ...r.slice(-5),
-          outcomeRuns === 0 ? "•" : String(outcomeRuns),
-        ]);
-        playArcadeSfx(outcomeRuns >= 4 ? "six" : "bat");
-      }
+      const nextRuns = sim.runs + runDelta;
+      const nextWickets = sim.wickets + wicketDelta;
+      const nextBalls = sim.balls + 1;
 
-      setBanner({ text: label, tone });
-      setPhase(g.phase);
+      sim.runs = nextRuns;
+      sim.wickets = nextWickets;
+      sim.balls = nextBalls;
+      sim.ballResults = [...sim.ballResults, outcome];
+      sim.umpirePose = umpPose;
+      sim.pendingEventBanner = sbBanner;
+      sim.scoreboardDirty = true;
+
+      setRuns(nextRuns);
+      setWickets(nextWickets);
+      setBalls(nextBalls);
+      if (outcome === "4") setFours((f) => f + 1);
+      if (outcome === "6") setSixes((s) => s + 1);
+      setBallResults((prev) => [...prev, outcome]);
+      setBanner({ text: bannerText, subtext, tone, visible: true });
     },
     []
   );
 
-  const swingBat = useCallback(() => {
-    const g = gameRef.current;
-    if (g.phase === "ready") {
-      startNextBall();
+  const launchHit = useCallback((shot: SuperOverShot, timing: number) => {
+    const sim = simRef.current;
+    sim.swingTriggered = true;
+    sim.swingProgress = 0;
+
+    const contact = resolveBatBallContact({
+      ballPos: sim.ballBody.pos,
+      ballVel: sim.ballBody.vel,
+      strikerX: STRIKER_CREASE_X,
+      strikerZ: sim.strikerZ,
+      shot,
+      mode: sim.battingMode,
+      timingProgress: timing,
+      perfectZone: PERFECT_ZONE,
+    });
+
+    if (!contact.contact) {
+      // Missed the ball: ball keeps flying in real-time toward stumps/keeper!
+      playArcadeSfx("bat");
+      setBanner({
+        text: "PLAYED & MISSED!",
+        subtext: contact.reason,
+        tone: "neutral",
+        visible: true,
+      });
+      return "miss" as const;
+    }
+
+    // Real-time 3D bat-on-ball impact!
+    sim.ballBody.vel.copy(contact.exitVel);
+    sim.ballBody.spin.copy(contact.exitSpin);
+    sim.ballBody.bounces = 0;
+    sim.ballBody.active = true;
+    sim.hitResolved = false;
+    sim.lastOutcome = "0";
+
+    sim.phase = "hit";
+    sim.phaseElapsedMs = 0;
+    setPhase("hit");
+    playArcadeSfx("bat");
+
+    setBanner({
+      text: contact.edge ? "EDGED!" : `${shot.toUpperCase()}!`,
+      subtext: contact.edge ? "Carrying behind!" : "Ball in play — watch the fielders!",
+      tone: "delivery",
+      visible: true,
+    });
+    return "contact" as const;
+  }, []);
+
+  const selectShot = useCallback(
+    (shot: SuperOverShot) => {
+      const sim = simRef.current;
+      if (sim.swingTriggered) return;
+      setSelectedShot(shot);
+      sim.selectedShot = shot;
+      if (sim.phase === "flight") {
+        const travelSpan = BALL_RELEASE_POS.x - STRIKER_CREASE_X;
+        const t = THREE.MathUtils.clamp(
+          (BALL_RELEASE_POS.x - sim.ballBody.pos.x) / travelSpan,
+          0,
+          1
+        );
+        launchHit(shot, t);
+      }
+    },
+    [launchHit]
+  );
+
+  const handleAction = useCallback(() => {
+    const sim = simRef.current;
+    if (sim.phase === "ready") {
+      preloadSuperOverAudio();
+      const nextDelivery = createPhysicalDelivery(BALL_RELEASE_POS);
+      sim.delivery = nextDelivery;
+      sim.bouncePoint = predictFirstBounce(nextDelivery);
+      sim.ballBody.pos.copy(nextDelivery.releasePos);
+      sim.ballBody.vel.copy(nextDelivery.initialVel);
+      sim.ballBody.spin.copy(nextDelivery.spin);
+      sim.ballBody.bounces = 0;
+      sim.ballBody.lastBouncePos = null;
+      sim.ballBody.active = true;
+      sim.hitResolved = false;
+      sim.phase = "runup";
+      sim.phaseElapsedMs = 0;
+      sim.swingTriggered = false;
+      sim.swingProgress = 0;
+      sim.umpirePose = "idle";
+      sim.wicketCelebrate = false;
+      sim.crowdExcitement = 0.2;
+      sim.pendingEventBanner = null;
+      sim.scoreboardDirty = true;
+      sim.resetStumpsRequested = true;
+
+      setTimingProgress(0);
+      setPhase("runup");
+      setBanner({
+        text: `${nextDelivery.label} · ${nextDelivery.speedKmh} km/h`,
+        subtext: "Adjust ← / → and press a shot button when ball arrives!",
+        tone: "delivery",
+        visible: true,
+      });
       return;
     }
-    if (g.phase !== "flight") return;
+  }, []);
 
-    const elapsed = performance.now() - g.phaseStart;
-    const progress = elapsed / g.delivery.flightDurationMs;
-    g.batSwingTime = performance.now();
+  const handlePlayAgain = useCallback(() => {
+    stopActiveEventSounds();
+    const sim = simRef.current;
+    sim.phase = "ready";
+    sim.battingMode = "defense";
+    sim.runs = 0;
+    sim.wickets = 0;
+    sim.balls = 0;
+    sim.ballResults = [];
+    sim.strikerZ = STRIKER_DEFAULT_Z;
+    sim.ballBody.active = false;
+    sim.phaseElapsedMs = 0;
+    sim.swingTriggered = false;
+    sim.swingProgress = 0;
+    sim.umpirePose = "idle";
+    sim.crowdExcitement = 0.12;
+    sim.wicketCelebrate = false;
+    sim.cameraShake = 0;
+    sim.pendingEventBanner = null;
+    sim.scoreboardDirty = true;
+    sim.resetStumpsRequested = true;
 
-    // Sweet spot is around progress 0.80 .. 0.96
-    const idealCenter = 0.88;
-    const diff = Math.abs(progress - idealCenter);
-    const shot = g.selectedShot;
-    const idealMatch = g.delivery.idealShots.includes(shot);
+    setBattingMode("defense");
+    setPlayerRank(null);
+    setIsTop10(false);
+    setRuns(0);
+    setWickets(0);
+    setBalls(0);
+    setFours(0);
+    setSixes(0);
+    setBallResults([]);
+    setTimingProgress(0);
+    setPhase("ready");
+    setBanner({
+      text: "NEW SUPER OVER",
+      subtext: "Adjust ← / →, click BOWL!, then press a shot button",
+      tone: "neutral",
+      visible: true,
+    });
+  }, []);
 
-    // Direction vector for ball flight back down the ground
-    const dirMap: Record<ShotType, THREE.Vector3> = {
-      cover: new THREE.Vector3(14, 7, -26),
-      pull: new THREE.Vector3(-16, 9, -24),
-      loft: new THREE.Vector3(0.5, 15, -30),
-      sweep: new THREE.Vector3(-14, 4, -22),
-    };
-    const baseVec = dirMap[shot].clone();
-
-    if (diff <= 0.07 && idealMatch) {
-      resolveOutcome(6, false, "MAXIMUM SIX! PERFECT TIMING!", "text-yellow-300", baseVec.multiplyScalar(1.35));
-    } else if (diff <= 0.13 && idealMatch) {
-      resolveOutcome(4, false, "CRACKING FOUR! GREAT SHOT!", "text-emerald-300", baseVec.multiplyScalar(1.05));
-    } else if (diff <= 0.16) {
-      const scored = idealMatch ? 2 : 1;
-      resolveOutcome(
-        scored,
-        false,
-        `${scored} RUN${scored > 1 ? "S" : ""} — TIMED INTO THE GAP`,
-        "text-sky-300",
-        baseVec.multiplyScalar(0.68)
-      );
-    } else if (diff <= 0.24) {
-      resolveOutcome(0, false, "DOT BALL — EARLY/LATE SWING", "text-slate-300", new THREE.Vector3(2, 2, -6));
-    } else {
-      resolveOutcome(
-        0,
-        true,
-        progress < idealCenter ? "CAUGHT! WAY TOO EARLY!" : "BOWLED! TOO LATE!",
-        "text-rose-400",
-        new THREE.Vector3(0, 1, 6)
-      );
-    }
-  }, [resolveOutcome, startNextBall]);
-
-  // Keyboard controls
+  // Keyboard: Left/Right adjust batsman crease position; Escape exits
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        onClose();
+      const tag = (document.activeElement?.tagName || "").toUpperCase();
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
+        if (e.code === "Escape") {
+          (document.activeElement as HTMLElement)?.blur();
+        }
         return;
       }
-      const k = e.key.toLowerCase();
-      if (e.key === "ArrowRight" || k === "d") setSelectedShot("cover");
-      else if (e.key === "ArrowLeft" || k === "a") setSelectedShot("pull");
-      else if (e.key === "ArrowUp" || k === "w") setSelectedShot("loft");
-      else if (e.key === "ArrowDown" || k === "s") setSelectedShot("sweep");
-      else if (e.key === " ") {
+      if (e.code === "ArrowLeft") {
         e.preventDefault();
-        swingBat();
+        moveCrease(-1);
+      } else if (e.code === "ArrowRight") {
+        e.preventDefault();
+        moveCrease(1);
+      } else if (e.code === "Escape") {
+        e.preventDefault();
+        onClose();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose, swingBat]);
+  }, [moveCrease, onClose]);
 
-  // Three.js Broadcast Night Stadium Scene
+  // Main Three.js Uppal Stadium + First-Person Batsman POV scene
   useEffect(() => {
-    const container = mountRef.current;
+    const container = containerRef.current;
     if (!container) return;
 
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x060a17);
-    scene.fog = new THREE.FogExp2(0x060a17, 0.0085);
-
-    const camera = new THREE.PerspectiveCamera(
-      54,
-      container.clientWidth / Math.max(1, container.clientHeight),
-      0.1,
-      220
+    const isTouchDevice = "ontouchstart" in window || navigator.maxTouchPoints > 0;
+    const isMobile = container.clientWidth < 768 || (container.clientWidth < 1024 && isTouchDevice);
+    const renderer = new THREE.WebGLRenderer({
+      antialias: false,
+      powerPreference: "high-performance",
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(
+      container.clientWidth || window.innerWidth,
+      container.clientHeight || window.innerHeight
     );
-    // Behind-the-stumps / first-person batting view looking down the pitch
-    camera.position.set(0, 1.85, 11.4);
-    camera.lookAt(0, 0.85, -10);
-
-    const renderer = new THREE.WebGLRenderer({ antialias: !reducedMotion });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.shadowMap.enabled = !isMobile;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.18;
     container.appendChild(renderer.domElement);
 
-    // Lighting — High-contrast floodlit night stadium
-    scene.add(new THREE.AmbientLight(0x93c5fd, 0.55));
-    const keyLight = new THREE.DirectionalLight(0xfffbeb, 1.35);
-    keyLight.position.set(18, 32, 16);
-    scene.add(keyLight);
-    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.65);
-    rimLight.position.set(-20, 22, -24);
-    scene.add(rimLight);
+    const scene = new THREE.Scene();
 
-    // Outfield Grass (mowed rings)
-    const outerGrass = new THREE.Mesh(
-      new THREE.CircleGeometry(72, 64),
-      new THREE.MeshLambertMaterial({ color: 0x14532d })
-    );
-    outerGrass.rotation.x = -Math.PI / 2;
-    scene.add(outerGrass);
+    const aspect =
+      (container.clientWidth || window.innerWidth) /
+      Math.max(container.clientHeight || window.innerHeight, 1);
+    const baseFov = aspect < 1 ? Math.min(74, 52 / Math.max(aspect, 0.54)) : 52;
+    const camera = new THREE.PerspectiveCamera(baseFov, aspect, 0.1, 260);
+    camera.position.copy(KEEPER_CAM_POS);
+    camera.lookAt(KEEPER_CAM_LOOK);
+    scene.add(camera);
 
-    const innerRing = new THREE.Mesh(
-      new THREE.RingGeometry(18, 36, 64),
-      new THREE.MeshLambertMaterial({ color: 0x166534 })
-    );
-    innerRing.rotation.x = -Math.PI / 2;
-    innerRing.position.y = 0.01;
-    scene.add(innerRing);
+    // Lighting (synced with Day / Night toggle)
+    const hemiLight = new THREE.HemisphereLight(0xfff7ed, 0x3b7d26, 1.15);
+    scene.add(hemiLight);
 
-    // Boundary rope (glowing white/cyan)
-    const boundary = new THREE.Mesh(
-      new THREE.RingGeometry(56, 56.7, 72),
-      new THREE.MeshBasicMaterial({ color: 0xf8fafc })
-    );
-    boundary.rotation.x = -Math.PI / 2;
-    boundary.position.y = 0.03;
-    scene.add(boundary);
+    const sunLight = new THREE.DirectionalLight(0xffe8cc, 1.82);
+    sunLight.position.set(-28, 28, -22);
+    sunLight.castShadow = !isMobile;
+    sunLight.shadow.mapSize.set(1536, 1536);
+    sunLight.shadow.camera.near = 5;
+    sunLight.shadow.camera.far = 120;
+    const shadowBound = 60;
+    sunLight.shadow.camera.left = -shadowBound;
+    sunLight.shadow.camera.right = shadowBound;
+    sunLight.shadow.camera.top = shadowBound;
+    sunLight.shadow.camera.bottom = -shadowBound;
+    scene.add(sunLight);
 
-    // Stadium bowl silhouette + floodlight towers
-    const bowl = new THREE.Mesh(
-      new THREE.CylinderGeometry(74, 68, 18, 48, 1, true),
-      new THREE.MeshLambertMaterial({ color: 0x1e293b, side: THREE.BackSide })
-    );
-    bowl.position.y = 8;
-    scene.add(bowl);
+    // Build actual Uppal Voxel Stadium
+    const textures = createVoxelTextures();
+    const stadium = buildVoxelStadium(textures, isMobile);
+    scene.add(stadium.root);
 
-    // 4 Floodlight Towers
-    const towerMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
-    const bulbMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
-    for (const [tx, tz] of [
-      [-48, -42],
-      [48, -42],
-      [-52, 24],
-      [52, 24],
-    ]) {
-      const pole = new THREE.Mesh(new THREE.BoxGeometry(2, 34, 2), towerMat);
-      pole.position.set(tx, 17, tz);
-      scene.add(pole);
-      const head = new THREE.Mesh(new THREE.BoxGeometry(7, 3.2, 1.5), bulbMat);
-      head.position.set(tx, 34, tz);
-      head.lookAt(0, 0, 0);
-      scene.add(head);
-    }
+    // Extend pitch length exclusively for First-Person Super Over POV (-14.5 to +14.5 stumps)
+    const extPitchGroup = new THREE.Group();
+    const extPitchGeo = new THREE.BoxGeometry(32.5, 0.04, 5.0);
+    const extPitchMat = new THREE.MeshLambertMaterial({ color: 0xd9c28f });
+    const extPitchMesh = new THREE.Mesh(extPitchGeo, extPitchMat);
+    extPitchMesh.position.set(0, 0.105, 0);
+    extPitchMesh.receiveShadow = true;
+    extPitchGroup.add(extPitchMesh);
 
-    // 22-yard Pitch (z from -10 to +10)
-    const pitch = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.2, 22),
-      new THREE.MeshLambertMaterial({ color: 0xd6bc8b })
-    );
-    pitch.rotation.x = -Math.PI / 2;
-    pitch.position.y = 0.02;
-    scene.add(pitch);
+    const extCreaseGeo = new THREE.BoxGeometry(0.16, 0.02, 4.6);
+    const extCreaseMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
+    [-14.5, -12.8, 12.8, 14.5].forEach((cx) => {
+      const c = new THREE.Mesh(extCreaseGeo, extCreaseMat);
+      c.position.set(cx, 0.13, 0);
+      c.receiveShadow = true;
+      extPitchGroup.add(c);
+    });
 
-    // Crease lines
-    const creaseMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    for (const cz of [-10, -8.8, 8.8, 10]) {
-      const line = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 0.08), creaseMat);
-      line.rotation.x = -Math.PI / 2;
-      line.position.set(0, 0.03, cz);
-      scene.add(line);
-    }
+    const extWideGeo = new THREE.BoxGeometry(1.76, 0.02, 0.14);
+    [-13.65, 13.65].forEach((wx) => {
+      [-1.45, 1.45].forEach((wz) => {
+        const w = new THREE.Mesh(extWideGeo, extCreaseMat);
+        w.position.set(wx, 0.13, wz);
+        w.receiveShadow = true;
+        extPitchGroup.add(w);
+      });
+    });
+    scene.add(extPitchGroup);
 
-    // Bowler-end stumps (z = -10)
-    const stumpMat = new THREE.MeshLambertMaterial({ color: 0xfacc15 });
-    for (const sx of [-0.18, 0, 0.18]) {
-      const s = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.75, 8), stumpMat);
-      s.position.set(sx, 0.375, -10);
-      scene.add(s);
-    }
+    // Shift stadium stump sets to ±14.5 so scatterLeftStumps/resetStumps work at extended length
+    stadium.leftStumps.group.position.set(-14.5, 0.06, 0);
+    stadium.rightStumps.group.position.set(14.5, 0.06, 0);
 
-    // Batter-end stumps (z = +10) — animated if bowled
-    const batterStumps: THREE.Mesh[] = [];
-    for (const sx of [-0.18, 0, 0.18]) {
-      const s = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.72, 8), stumpMat);
-      s.position.set(sx, 0.36, 10);
-      scene.add(s);
-      batterStumps.push(s);
-    }
+    // Striker (slightly off-side so both sets of stumps at z=0 are clearly visible) & Wicketkeeper
+    const striker = createPlayerRig("batsman", textures.srhShirt);
+    striker.root.position.set(STRIKER_CREASE_X, 0.14, 0.42);
+    striker.root.rotation.y = Math.PI * 0.5;
+    scene.add(striker.root);
 
-    // Delivery Bounce Marker on Pitch
-    const markerGeo = new THREE.RingGeometry(0.18, 0.32, 24);
-    const markerMat = new THREE.MeshBasicMaterial({
+    const keeper = createPlayerRig("keeper");
+    keeper.root.position.copy(KEEPER_POS);
+    keeper.root.rotation.y = Math.PI * 0.5;
+    scene.add(keeper.root);
+
+    const nonStriker = createPlayerRig("nonstriker", textures.srhShirt);
+    nonStriker.root.position.set(NON_STRIKER_HOME_X, 0.14, NON_STRIKER_Z);
+    nonStriker.root.rotation.y = -Math.PI * 0.5;
+    scene.add(nonStriker.root);
+
+    const umpireMain = createPlayerRig("umpire");
+    umpireMain.root.position.set(16.5, 0.14, 0.0);
+    umpireMain.root.rotation.y = -Math.PI * 0.5;
+    scene.add(umpireMain.root);
+
+    const bowler = createPlayerRig("bowler");
+    bowler.root.position.copy(BOWLER_START_POS);
+    bowler.root.rotation.y = -Math.PI * 0.5;
+    scene.add(bowler.root);
+
+    const fielders = FIELDER_COORDS.map(([fx, fz]) => {
+      const f = createPlayerRig("fielder");
+      f.root.position.set(fx, 0.14, fz);
+      f.root.lookAt(STRIKER_CREASE_X, 0.14, 0);
+      scene.add(f.root);
+      return f;
+    });
+
+    // Populate SRH Batting Dugout & RCB Bowling Dugout with bench players & staff
+    [-3.4, -2.3, -1.2, -0.1, 1.0].forEach((localX) => {
+      const p = createPlayerRig("nonstriker", textures.srhShirt);
+      p.root.position.set(localX, 0.25, 0.25);
+      stadium.battingDugout.add(p.root);
+    });
+    [2.1, 3.2].forEach((localX) => {
+      const s = createPlayerRig("staff");
+      s.root.position.set(localX, 0.25, 0.25);
+      stadium.battingDugout.add(s.root);
+    });
+
+    [-1.6, -0.5, 0.6].forEach((localX) => {
+      const p = createPlayerRig("fielder");
+      p.root.position.set(localX, 0.25, 0.25);
+      stadium.bowlingDugout.add(p.root);
+    });
+    const rcbStaff = createPlayerRig("staff");
+    rcbStaff.root.position.set(1.6, 0.25, 0.25);
+    stadium.bowlingDugout.add(rcbStaff.root);
+
+    // Red voxel cricket ball
+    const ballGeo = new THREE.BoxGeometry(0.24, 0.24, 0.24);
+    const ballMat = new THREE.MeshLambertMaterial({ map: textures.redBall });
+    const ballMesh = new THREE.Mesh(ballGeo, ballMat);
+    ballMesh.castShadow = true;
+    ballMesh.visible = false;
+    scene.add(ballMesh);
+
+    // Crisp glowing pitch bounce marker on the sandstone pitch
+    const markerGroup = new THREE.Group();
+    const markerRingGeo = new THREE.RingGeometry(0.22, 0.36, 20);
+    const markerRingMat = new THREE.MeshBasicMaterial({
       color: 0xfacc15,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.92,
+    });
+    const markerRing = new THREE.Mesh(markerRingGeo, markerRingMat);
+    markerRing.rotation.x = -Math.PI * 0.5;
+
+    const markerCoreGeo = new THREE.CircleGeometry(0.14, 16);
+    const markerCoreMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
       side: THREE.DoubleSide,
       transparent: true,
       opacity: 0.85,
     });
-    const bounceMarker = new THREE.Mesh(markerGeo, markerMat);
-    bounceMarker.rotation.x = -Math.PI / 2;
-    bounceMarker.position.y = 0.04;
-    bounceMarker.visible = false;
-    scene.add(bounceMarker);
+    const markerCore = new THREE.Mesh(markerCoreGeo, markerCoreMat);
+    markerCore.rotation.x = -Math.PI * 0.5;
+    markerCore.position.y = 0.005;
 
-    // Bowler Character (articulated arcade figure)
-    const bowlerGroup = new THREE.Group();
-    const jerseyMat = new THREE.MeshLambertMaterial({ color: 0xe11d48 });
-    const pantsMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
-    const skinMat = new THREE.MeshLambertMaterial({ color: 0xfdba74 });
+    markerGroup.add(markerRing, markerCore);
+    markerGroup.visible = false;
+    scene.add(markerGroup);
 
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.75, 0.32), jerseyMat);
-    torso.position.y = 1.15;
-    bowlerGroup.add(torso);
-
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.32), skinMat);
-    head.position.y = 1.72;
-    bowlerGroup.add(head);
-
-    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.75, 0.22), pantsMat);
-    legL.position.set(-0.15, 0.4, 0);
-    const legR = legL.clone();
-    legR.position.set(0.15, 0.4, 0);
-    bowlerGroup.add(legL, legR);
-
-    const armR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.65, 0.16), skinMat);
-    armR.position.set(0.38, 1.22, 0);
-    bowlerGroup.add(armR);
-
-    bowlerGroup.position.set(0.4, 0, -24);
-    scene.add(bowlerGroup);
-
-    // Cricket Ball (glowing cherry red + seam)
-    const ball = new THREE.Mesh(
-      new THREE.SphereGeometry(0.11, 16, 16),
-      new THREE.MeshStandardMaterial({
-        color: 0xdc2626,
-        emissive: 0x7f1d1d,
-        roughness: 0.35,
-      })
-    );
-    ball.visible = false;
-    scene.add(ball);
-
-    // First-person Bat in foreground
-    const batGroup = new THREE.Group();
-    const batBlade = new THREE.Mesh(
-      new THREE.BoxGeometry(0.16, 0.78, 0.05),
-      new THREE.MeshLambertMaterial({ color: 0xfef3c7 })
-    );
-    batBlade.position.y = -0.35;
-    batGroup.add(batBlade);
-    batGroup.position.set(0.45, 0.95, 10.2);
-    batGroup.rotation.set(0.25, 0, -0.35);
-    scene.add(batGroup);
-
-    // Resize handler
     const onResize = () => {
-      if (!container) return;
-      camera.aspect = container.clientWidth / Math.max(1, container.clientHeight);
+      const w = container.clientWidth || window.innerWidth;
+      const h = Math.max(container.clientHeight || window.innerHeight, 1);
+      const nextAspect = w / h;
+      camera.aspect = nextAspect;
+      camera.fov = nextAspect < 1 ? Math.min(74, 52 / Math.max(nextAspect, 0.54)) : 52;
       camera.updateProjectionMatrix();
-      renderer.setSize(container.clientWidth, container.clientHeight);
+      renderer.setSize(w, h);
     };
     window.addEventListener("resize", onResize);
 
-    // Main animation loop
-    let raf = 0;
-    const runupDuration = 1250;
+    let rafId = 0;
+    let lastTime = performance.now();
+    let elapsed = 0;
+    const hitBallPos = new THREE.Vector3();
+    const shakeTarget = new THREE.Vector3();
 
     const animate = (now: number) => {
-      raf = requestAnimationFrame(animate);
-      const g = gameRef.current;
-      const elapsed = now - g.phaseStart;
+      rafId = window.requestAnimationFrame(animate);
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+      lastTime = now;
+      elapsed += dt;
 
-      // Reset stumps if not broken
-      if (!g.stumpsBroken) {
-        batterStumps.forEach((s, idx) => {
-          s.position.set((idx - 1) * 0.18, 0.36, 10);
-          s.rotation.set(0, 0, 0);
-        });
+      const sim = simRef.current;
+      sim.phaseElapsedMs += dt * 1000;
+
+      // Sync Day / Night atmosphere
+      if (sim.isNight) {
+        scene.background = new THREE.Color(0x070d1f);
+        scene.fog = new THREE.FogExp2(0x070d1f, 0.0042);
+        hemiLight.color.setHex(0xdbeafe);
+        hemiLight.intensity = 0.58;
+        sunLight.color.setHex(0xfffbeb);
+        sunLight.intensity = 0.3;
+        sunLight.position.set(22, 46, 26);
       } else {
-        batterStumps[1].rotation.z = 0.75;
-        batterStumps[1].position.y = 0.2;
-        batterStumps[2].rotation.x = -0.65;
+        scene.background = new THREE.Color(0x93c5fd);
+        scene.fog = new THREE.FogExp2(0xfff1e6, 0.0011);
+        hemiLight.color.setHex(0xfff7ed);
+        hemiLight.intensity = 1.15;
+        sunLight.color.setHex(0xffe8cc);
+        sunLight.intensity = 1.82;
+        sunLight.position.set(-28, 28, -22);
+      }
+      stadium.updateAtmosphere(elapsed, sim.isNight);
+
+      if (sim.resetStumpsRequested) {
+        stadium.resetStumps();
+        sim.resetStumpsRequested = false;
       }
 
-      if (g.phase === "ready") {
-        bowlerGroup.position.set(0.4, 0, -24);
-        ball.visible = false;
-        bounceMarker.visible = false;
-      } else if (g.phase === "runup") {
-        const u = Math.min(1, elapsed / runupDuration);
-        bowlerGroup.position.set(0.4, Math.abs(Math.sin(u * Math.PI * 6)) * 0.12, -24 + u * 14);
-        legL.rotation.x = Math.sin(u * Math.PI * 10) * 0.7;
-        legR.rotation.x = -Math.sin(u * Math.PI * 10) * 0.7;
-        armR.rotation.x = -u * Math.PI * 2;
-        ball.visible = false;
+      if (sim.scatterStumpsRequested) {
+        stadium.scatterLeftStumps();
+        sim.scatterStumpsRequested = false;
+      }
 
-        // Show pulsing delivery marker on pitch
-        bounceMarker.visible = true;
-        bounceMarker.position.set(g.delivery.bounceX, 0.04, g.delivery.bounceZ);
-        markerMat.color.setHex(g.delivery.markerColor);
-        const pulse = 1 + Math.sin(now * 0.015) * 0.18;
-        bounceMarker.scale.set(pulse, pulse, 1);
+      if (sim.scoreboardDirty) {
+        stadium.updateScoreboard({
+          total: sim.runs,
+          wickets: sim.wickets,
+          overs: formatOvers(sim.balls),
+          predicted: null,
+          eventBanner: sim.pendingEventBanner,
+          superOverBalls: sim.ballResults,
+        });
+        sim.scoreboardDirty = false;
+      }
 
-        if (u >= 1) {
-          g.phase = "flight";
-          g.phaseStart = now;
-          g.hitPos.set(0.4, 1.9, -10);
+      // Default poses
+      let strikerPose: RigPose = "idle";
+      let strikerProgress = 0;
+      let strikerX = STRIKER_CREASE_X;
+      let nonStrikerPose: RigPose = "idle";
+      let bowlerPose: RigPose = "idle";
+      let umpPose: RigPose = sim.umpirePose;
+      let fielderPose: RigPose = sim.wicketCelebrate ? "celebrate" : "idle";
+      let nonStrikerX = NON_STRIKER_HOME_X;
+      let chasingFielderIdx = -1;
+
+      if (sim.phase === "ready") {
+        bowler.root.position.copy(BOWLER_START_POS);
+        ballMesh.visible = false;
+        markerGroup.visible = false;
+      } else if (sim.phase === "runup") {
+        const p = Math.min(1, sim.phaseElapsedMs / sim.runupDurationMs);
+        bowler.root.position.lerpVectors(BOWLER_START_POS, BOWLER_RELEASE_POS, p);
+        bowlerPose = p < 0.78 ? "run" : "bowl";
+
+        // Show pitch bounce marker at exact physics-predicted first bounce
+        markerGroup.visible = true;
+        markerGroup.position.set(sim.bouncePoint.x, 0.16, sim.bouncePoint.z);
+        markerRingMat.color.setHex(sim.delivery.markerColor);
+        const pulse = 1 + Math.sin(elapsed * 10) * 0.14;
+        markerGroup.scale.set(pulse, 1, pulse);
+
+        ballMesh.visible = false;
+
+        if (p >= 1) {
+          sim.phase = "flight";
+          sim.phaseElapsedMs = 0;
           setPhase("flight");
-          setBanner({ text: "WATCH THE BALL — SPACE TO HIT!", tone: "text-amber-300" });
         }
-      } else if (g.phase === "flight") {
-        const u = elapsed / g.delivery.flightDurationMs;
-        setTimingProgress(Math.min(1, u));
+      } else if (sim.phase === "flight") {
+        const d = sim.delivery;
+        const prevPos = sim.ballBody.pos.clone();
+        stepBallPhysics(sim.ballBody, dt, d.restitution, d.seamTurnZ, false);
 
-        const bounceU = (g.delivery.bounceZ - -10) / 20; // normalized bounce point
-        ball.visible = true;
+        const travelSpan = BALL_RELEASE_POS.x - STRIKER_CREASE_X;
+        const p = THREE.MathUtils.clamp(
+          (BALL_RELEASE_POS.x - sim.ballBody.pos.x) / travelSpan,
+          0,
+          1
+        );
+        setTimingProgress(p);
 
-        if (u <= bounceU) {
-          const t = u / Math.max(0.05, bounceU);
-          const x = 0.4 + (g.delivery.bounceX - 0.4) * t;
-          const z = -10 + (g.delivery.bounceZ - -10) * t;
-          const y = 1.95 * (1 - t) + 0.11 * t + Math.sin(t * Math.PI) * 0.35;
-          ball.position.set(x, y, z);
-        } else {
-          const t = (u - bounceU) / Math.max(0.05, 1 - bounceU);
-          const x = g.delivery.bounceX + (g.delivery.targetX - g.delivery.bounceX) * t;
-          const z = g.delivery.bounceZ + (10 - g.delivery.bounceZ) * t;
-          const y = 0.11 + (g.delivery.targetY - 0.11) * t + Math.sin(t * Math.PI) * 0.15;
-          ball.position.set(x, y, z);
+        bowler.root.position.copy(BOWLER_RELEASE_POS);
+        bowlerPose = p < 0.22 ? "bowl" : "idle";
+
+        // Non-striker backs up down the pitch
+        nonStrikerX = NON_STRIKER_HOME_X - p * 1.9;
+        nonStrikerPose = p < 0.85 ? "run" : "idle";
+
+        // Pitch bounce marker stays lit until ball bounces
+        markerGroup.visible = sim.ballBody.bounces === 0;
+        markerGroup.position.set(sim.bouncePoint.x, 0.16, sim.bouncePoint.z);
+        markerRingMat.color.setHex(d.markerColor);
+        const pulse = 1 + Math.sin(elapsed * 14) * 0.18;
+        markerGroup.scale.set(pulse, 1, pulse);
+
+        ballMesh.visible = true;
+        ballMesh.position.copy(sim.ballBody.pos);
+        ballMesh.rotation.z += dt * 18;
+        ballMesh.rotation.x += dt * 10;
+
+        // Real-time 3D stump collision check
+        if (checkStumpCollision(prevPos, sim.ballBody.pos)) {
+          ballMesh.visible = false;
+          markerGroup.visible = false;
+          sim.ballBody.active = false;
+          stadium.scatterLeftStumps();
+          playArcadeSfx("wicket");
+          sim.wicketCelebrate = true;
+          sim.crowdExcitement = 0.05;
+          sim.cameraShake = 0.24;
+          sim.phase = "result";
+          sim.phaseElapsedMs = 0;
+          sim.resultDurationMs = 2000;
+          setPhase("result");
+          resolveOutcome(
+            "W",
+            "CLEAN BOWLED!",
+            sim.swingTriggered ? "Beaten all ends up!" : "You left a straight one!",
+            "wicket",
+            "out_signal",
+            "OUT"
+          );
+        } else if (sim.ballBody.pos.x <= STUMP_X - 1.6) {
+          // Ball carried past stumps to the wicketkeeper
+          ballMesh.visible = false;
+          markerGroup.visible = false;
+          sim.ballBody.active = false;
+          sim.crowdExcitement = 0.1;
+          sim.phase = "result";
+          sim.phaseElapsedMs = 0;
+          sim.resultDurationMs = 1350;
+          setPhase("result");
+          resolveOutcome(
+            "0",
+            sim.swingTriggered ? "PLAYED & MISSED" : "LEFT ALONE · DOT",
+            "Through safely to the keeper",
+            "neutral",
+            "idle",
+            null
+          );
         }
-        g.hitPos.copy(ball.position);
+      } else if (sim.phase === "hit") {
+        markerGroup.visible = false;
+        ballMesh.visible = true;
 
-        // Missed ball reaches stumps
-        if (u >= 1.04) {
-          const isBowled =
-            Math.abs(g.delivery.targetX) < 0.35 && g.delivery.targetY < 0.88;
-          if (isBowled) {
-            resolveOutcome(0, true, "CLEAN BOWLED! MISSED IT!", "text-rose-400", new THREE.Vector3(0, 0.5, 4));
-          } else {
-            resolveOutcome(0, false, "DOT BALL — THROUGH TO KEEPER", "text-slate-300", new THREE.Vector3(0, 0.2, 4));
+        stepBallPhysics(sim.ballBody, dt, 0.54, 0, true);
+        hitBallPos.copy(sim.ballBody.pos);
+        ballMesh.position.copy(hitBallPos);
+        ballMesh.rotation.y += dt * 20;
+
+        // Every fielder watches the ball, and nearest fielder sprints to intercept
+        let bestIdx = 0;
+        let bestDist = Infinity;
+        fielders.forEach((f, idx) => {
+          f.root.lookAt(hitBallPos.x, 0.14, hitBallPos.z);
+          const dist = Math.hypot(
+            f.root.position.x - hitBallPos.x,
+            f.root.position.z - hitBallPos.z
+          );
+          if (dist < bestDist) {
+            bestDist = dist;
+            bestIdx = idx;
+          }
+        });
+        chasingFielderIdx = bestIdx;
+        const chaser = fielders[bestIdx];
+        if (chaser && !sim.hitResolved) {
+          const dx = hitBallPos.x - chaser.root.position.x;
+          const dz = hitBallPos.z - chaser.root.position.z;
+          const len = Math.hypot(dx, dz);
+          if (len > 0.15) {
+            const stepDist = Math.min(len, 9.5 * dt);
+            chaser.root.position.x += (dx / len) * stepDist;
+            chaser.root.position.z += (dz / len) * stepDist;
+            chaser.root.lookAt(hitBallPos.x, 0.14, hitBallPos.z);
           }
         }
-      } else if (g.phase === "hit" || g.phase === "gameover") {
-        const dt = Math.min(0.05, 1 / 60);
-        g.hitPos.addScaledVector(g.hitVel, dt);
-        g.hitVel.y -= 9.8 * dt;
-        if (g.hitPos.y < 0.11) {
-          g.hitPos.y = 0.11;
-          g.hitVel.y *= -0.45;
-        }
-        ball.position.copy(g.hitPos);
-        bounceMarker.visible = false;
 
-        if (g.phase === "hit" && elapsed > 1650) {
-          startNextBall();
+        // Resolve outcome dynamically from real 3D physics
+        if (!sim.hitResolved) {
+          const ballRadiusFromCenter = Math.hypot(hitBallPos.x, hitBallPos.z);
+          const interceptedByFielder =
+            chaser &&
+            Math.hypot(
+              chaser.root.position.x - hitBallPos.x,
+              chaser.root.position.z - hitBallPos.z
+            ) <= 1.25;
+          const ballStopped =
+            sim.ballBody.vel.length() < 1.35 && hitBallPos.y <= 0.35;
+
+          if (ballRadiusFromCenter >= BOUNDARY_RADIUS) {
+            sim.hitResolved = true;
+            if (sim.ballBody.bounces === 0) {
+              sim.lastOutcome = "6";
+              sim.crowdExcitement = 1.0;
+              sim.cameraShake = 0.22;
+              playArcadeSfx("six");
+              resolveOutcome(
+                "6",
+                "MAXIMUM SIX! +6",
+                "Sailed cleanly over the Uppal boundary!",
+                "boundary",
+                "six_signal",
+                "SIX"
+              );
+            } else {
+              sim.lastOutcome = "4";
+              sim.crowdExcitement = 0.85;
+              sim.cameraShake = 0.14;
+              playArcadeSfx("four");
+              resolveOutcome(
+                "4",
+                "CRACKING FOUR! +4",
+                "Raced across the outfield to the rope",
+                "boundary",
+                "four_signal",
+                "FOUR"
+              );
+            }
+          } else if (
+            interceptedByFielder &&
+            sim.ballBody.bounces === 0 &&
+            hitBallPos.y >= 0.28 &&
+            hitBallPos.y <= 2.35 &&
+            sim.phaseElapsedMs > 280
+          ) {
+            sim.hitResolved = true;
+            sim.lastOutcome = "W";
+            sim.wicketCelebrate = true;
+            sim.crowdExcitement = 0.05;
+            sim.cameraShake = 0.2;
+            playArcadeSfx("wicket");
+            resolveOutcome(
+              "W",
+              "CAUGHT OUT!",
+              "Fielder judged the catch cleanly!",
+              "wicket",
+              "out_signal",
+              "OUT"
+            );
+          } else if (
+            ((interceptedByFielder || sim.phaseElapsedMs > 2900) &&
+              (hitBallPos.y <= 1.25 || sim.ballBody.bounces > 0)) ||
+            ballStopped ||
+            sim.phaseElapsedMs > 5200
+          ) {
+            sim.hitResolved = true;
+            const d = Math.hypot(hitBallPos.x - STRIKER_CREASE_X, hitBallPos.z);
+            if (d < 16.5) {
+              sim.lastOutcome = "0";
+              sim.crowdExcitement = 0.15;
+              resolveOutcome(
+                "0",
+                "DOT BALL",
+                "Cleanly fielded inside the 30-yard ring",
+                "neutral",
+                "idle",
+                null
+              );
+            } else if (d < 30.0) {
+              sim.lastOutcome = "1";
+              sim.crowdExcitement = 0.34;
+              resolveOutcome(
+                "1",
+                "SINGLE! +1",
+                "Pushed into the gap for one",
+                "run",
+                "idle",
+                null
+              );
+            } else {
+              sim.lastOutcome = "2";
+              sim.crowdExcitement = 0.45;
+              resolveOutcome(
+                "2",
+                "TWO RUNS! +2",
+                "Deep outfield placement — easy two!",
+                "run",
+                "idle",
+                null
+              );
+            }
+          }
+        }
+
+        // Keep straight camera & batsmen at their creases (no ugly running/camera switch)
+        const p = Math.min(1, sim.phaseElapsedMs / 1350);
+
+        if (sim.hitResolved && p >= 1) {
+          ballMesh.visible = false;
+          sim.ballBody.active = false;
+          sim.phase = "result";
+          sim.phaseElapsedMs = 0;
+          sim.resultDurationMs = 1150;
+          setPhase("result");
+          fielders.forEach((f, idx) => {
+            const [fx, fz] = FIELDER_COORDS[idx];
+            f.root.position.set(fx, 0.14, fz);
+            f.root.lookAt(STRIKER_CREASE_X, 0.14, 0);
+          });
+        }
+      } else if (sim.phase === "result") {
+        ballMesh.visible = false;
+        markerGroup.visible = false;
+        if (sim.wicketCelebrate) {
+          fielderPose = "celebrate";
+        }
+        if (sim.phaseElapsedMs >= sim.resultDurationMs) {
+          const isOver = sim.balls >= MAX_BALLS || sim.wickets >= MAX_WICKETS;
+          if (isOver) {
+            sim.phase = "gameover";
+            setPhase("gameover");
+          } else {
+            sim.phase = "ready";
+            sim.swingTriggered = false;
+            sim.swingProgress = 0;
+            sim.umpirePose = "idle";
+            sim.wicketCelebrate = false;
+            sim.crowdExcitement = 0.14;
+            setTimingProgress(0);
+            setPhase("ready");
+            setBanner({
+              text: sim.playerName
+                ? `Playing as ${sim.playerName} · BALL ${sim.balls + 1}/${MAX_BALLS}`
+                : `BALL ${sim.balls + 1} OF ${MAX_BALLS}`,
+              subtext: "Click BOWL! then press a shot button to bat",
+              tone: "neutral",
+              visible: true,
+            });
+          }
+        }
+      } else if (sim.phase === "gameover") {
+        ballMesh.visible = false;
+        markerGroup.visible = false;
+        umpPose = sim.wickets >= MAX_WICKETS ? "out_signal" : "idle";
+      }
+
+      // Update striker full-body shot animation when swinging
+      if (sim.swingTriggered) {
+        sim.swingProgress = Math.min(1, sim.swingProgress + dt * 2.5);
+        if (sim.swingProgress < 1) {
+          strikerPose = SHOT_TO_RIG_POSE[sim.selectedShot];
+          strikerProgress = sim.swingProgress;
         }
       }
 
-      // Bat swing animation
-      if (g.batSwingTime > 0) {
-        const swingAge = (now - g.batSwingTime) / 260;
-        if (swingAge < 1) {
-          const arc = Math.sin(swingAge * Math.PI);
-          batGroup.rotation.set(0.25 - arc * 1.45, arc * 0.7, -0.35 + arc * 0.8);
-          batGroup.position.x = 0.45 - arc * 0.45;
-        } else {
-          g.batSwingTime = -1;
-          batGroup.position.set(0.45, 0.95, 10.2);
-          batGroup.rotation.set(0.25, 0, -0.35);
-        }
+      // Straight elevated camera behind keeper & aligned with both sets of stumps
+      if (sim.cameraShake > 0.002 && !sim.reducedMotion) {
+        const sx = (Math.random() - 0.5) * sim.cameraShake;
+        const sy = (Math.random() - 0.5) * sim.cameraShake;
+        const sz = (Math.random() - 0.5) * sim.cameraShake;
+        camera.position.set(
+          KEEPER_CAM_POS.x + sx,
+          KEEPER_CAM_POS.y + sy,
+          KEEPER_CAM_POS.z + sz
+        );
+        shakeTarget.set(
+          KEEPER_CAM_LOOK.x,
+          KEEPER_CAM_LOOK.y + sy * 0.6,
+          KEEPER_CAM_LOOK.z + sz * 0.6
+        );
+        camera.lookAt(shakeTarget);
+        sim.cameraShake *= Math.pow(0.03, dt);
+      } else {
+        sim.cameraShake = 0;
+        camera.position.copy(KEEPER_CAM_POS);
+        camera.lookAt(KEEPER_CAM_LOOK);
       }
+
+      // Animate players, crowd, and stump physics
+      striker.root.position.x = strikerX;
+      striker.root.position.z = THREE.MathUtils.lerp(
+        striker.root.position.z,
+        sim.strikerZ,
+        Math.min(1, dt * 14)
+      );
+      animateRig(striker, strikerPose, elapsed, strikerProgress);
+      animateRig(keeper, sim.phase === "flight" ? "keeper_catch_stand" : "idle", elapsed);
+      nonStriker.root.position.x = nonStrikerX;
+      animateRig(nonStriker, nonStrikerPose, elapsed);
+      animateRig(umpireMain, umpPose, elapsed);
+      animateRig(bowler, bowlerPose, elapsed);
+      fielders.forEach((f, idx) => {
+        const fPose = idx === chasingFielderIdx ? "run" : fielderPose;
+        animateRig(f, fPose, elapsed + idx * 0.35);
+      });
+
+      stadium.updateCrowd(elapsed, sim.crowdExcitement, sim.wicketCelebrate);
+      stadium.stepStumpPhysics(dt);
 
       renderer.render(scene, camera);
     };
 
-    raf = requestAnimationFrame(animate);
+    rafId = window.requestAnimationFrame(animate);
 
     return () => {
-      cancelAnimationFrame(raf);
+      window.cancelAnimationFrame(rafId);
       window.removeEventListener("resize", onResize);
+      stopActiveEventSounds();
+      textures.dispose();
+      scene.traverse((obj) => {
+        if (obj instanceof THREE.Mesh || obj instanceof THREE.InstancedMesh) {
+          obj.geometry.dispose();
+          if (Array.isArray(obj.material)) {
+            obj.material.forEach((m) => m.dispose());
+          } else {
+            obj.material.dispose();
+          }
+        }
+      });
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
     };
-  }, [reducedMotion, resolveOutcome, startNextBall]);
-
-  const strikeRate = balls > 0 ? ((runs / balls) * 100).toFixed(1) : "0.0";
+  }, [resolveOutcome]);
 
   return (
     <div
+      className="fixed inset-0 z-50 overflow-hidden bg-black"
       role="dialog"
       aria-modal="true"
-      aria-label="Play Real Cricket 3D Batting"
-      className="fixed inset-0 z-50 flex flex-col bg-[#060a17] text-white"
+      aria-label="Play Real Cricket — Super Over POV"
     >
-      {/* Top Broadcast Scoreboard Bar */}
-      <div className="z-10 flex flex-wrap items-center justify-between gap-2 border-b-2 border-emerald-500/40 bg-[#0b1324]/95 px-3 py-2 sm:px-5">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="border-2 border-emerald-400 bg-emerald-950/80 px-2.5 py-1">
-            <span className="font-pixel text-[8px] text-emerald-300">ARCADE CRICKET</span>
-            <div className="font-mono text-base font-extrabold text-white">
-              {runs}/{wickets}{" "}
-              <span className="text-xs font-normal text-slate-300">
-                ({balls}b · SR {strikeRate})
-              </span>
-            </div>
-          </div>
+      <div ref={containerRef} className="h-full w-full" />
 
-          <div className="hidden items-center gap-1.5 sm:flex">
-            <span className="font-pixel text-[7px] text-slate-400">OVER:</span>
-            {lastResults.length === 0 ? (
-              <span className="text-xs text-slate-500">Ready</span>
-            ) : (
-              lastResults.map((res, idx) => (
-                <span
-                  key={idx}
-                  className={`flex h-6 w-6 items-center justify-center border font-mono text-xs font-bold ${
-                    res === "W"
-                      ? "border-rose-400 bg-rose-600 text-white"
-                      : res === "6" || res === "4"
-                        ? "border-amber-300 bg-amber-500 text-slate-950"
-                        : "border-slate-600 bg-slate-800 text-slate-200"
-                  }`}
-                >
-                  {res}
-                </span>
-              ))
-            )}
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={onClose}
-          className="border-2 border-rose-400 bg-rose-600 px-3 py-1.5 font-pixel text-[9px] text-white shadow-[0_3px_0_#4c0519] hover:bg-rose-500 active:translate-y-0.5"
-        >
-          ← EXIT TO PREDICTOR
-        </button>
-      </div>
-
-      {/* 3D Viewport */}
-      <div className="relative flex-1 overflow-hidden">
-        <div ref={mountRef} className="h-full w-full" />
-
-        {/* Delivery & Outcome Banner */}
-        <div className="pointer-events-none absolute inset-x-0 top-3 flex flex-col items-center gap-1.5 px-3">
-          <div className="border-2 border-white/20 bg-slate-950/80 px-4 py-1.5 backdrop-blur-sm">
-            <span className={`font-pixel text-[9px] sm:text-xs ${banner.tone}`}>
-              {banner.text}
-            </span>
-          </div>
-          {phase === "flight" && (
-            <div className="font-mono text-[11px] font-bold text-amber-200">
-              {delivery.label} ({delivery.speedKmh} km/h)
-            </div>
-          )}
-        </div>
-
-        {/* Game Over Overlay */}
-        {phase === "gameover" && (
-          <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-            <div className="w-full max-w-sm border-4 border-amber-400 bg-[#0f172a] p-5 text-center shadow-2xl">
-              <div className="font-pixel text-[9px] text-rose-400">ALL OUT (3 WICKETS)</div>
-              <h3 className="mt-2 font-pixel text-base text-white">
-                FINAL: {runs}/{wickets}
-              </h3>
-              <p className="mt-1 font-mono text-xs text-slate-300">
-                {balls} Balls Faced · Strike Rate {strikeRate}
-              </p>
-              <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-center">
-                <button
-                  type="button"
-                  onClick={resetMatch}
-                  className="border-2 border-emerald-400 bg-emerald-600 px-4 py-2 font-pixel text-[9px] text-white hover:bg-emerald-500"
-                >
-                  PLAY AGAIN
-                </button>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="border-2 border-slate-500 bg-slate-700 px-4 py-2 font-pixel text-[9px] text-white hover:bg-slate-600"
-                >
-                  EXIT TO PREDICTOR
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Bottom Timing Meter + Shot Controls */}
-      <div className="z-10 border-t-2 border-emerald-500/40 bg-[#0b1324]/95 px-3 py-2.5 sm:px-5">
-        {/* Timing Meter */}
-        <div className="mx-auto mb-2.5 max-w-xl">
-          <div className="mb-1 flex justify-between font-pixel text-[7px] text-slate-400">
-            <span>EARLY</span>
-            <span className="text-emerald-300">PERFECT ZONE</span>
-            <span>LATE</span>
-          </div>
-          <div className="relative h-4 w-full overflow-hidden border-2 border-slate-600 bg-slate-900">
-            {/* Sweet spot highlight (80% - 96%) */}
-            <div
-              className="absolute inset-y-0 bg-emerald-500/35 border-x border-emerald-400"
-              style={{ left: "78%", width: "18%" }}
-            />
-            {/* Moving timing needle */}
-            <div
-              className="absolute inset-y-0 w-1.5 bg-amber-300 shadow-[0_0_8px_#fde047]"
-              style={{ left: `${Math.min(98, timingProgress * 100)}%` }}
-            />
-          </div>
-        </div>
-
-        {/* Shot Buttons + Swing Button */}
-        <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-2">
-          <div className="grid flex-1 grid-cols-2 gap-1.5 sm:grid-cols-4">
-            {(Object.keys(SHOT_INFO) as ShotType[]).map((shot) => {
-              const active = selectedShot === shot;
-              const info = SHOT_INFO[shot];
-              return (
-                <button
-                  key={shot}
-                  type="button"
-                  onClick={() => setSelectedShot(shot)}
-                  className={`border-2 px-2 py-1.5 text-left transition-colors ${
-                    active
-                      ? "border-amber-300 bg-amber-500/20 text-amber-200"
-                      : "border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500"
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-pixel text-[8px]">{info.label}</span>
-                    <span className="font-mono text-[9px] text-slate-400">
-                      {info.keyHint}
-                    </span>
-                  </div>
-                  <div className="mt-0.5 text-[10px] text-slate-400">
-                    vs {info.bestAgainst}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            onClick={swingBat}
-            className="w-full border-2 border-emerald-300 bg-emerald-600 px-5 py-2.5 font-pixel text-[10px] text-white shadow-[0_3px_0_#064e3b] hover:bg-emerald-500 active:translate-y-0.5 sm:w-auto"
-          >
-            {phase === "ready" ? "BOWL! [SPACE]" : "SWING! [SPACE]"}
-          </button>
-        </div>
-      </div>
+      <SuperOverHud
+        playerName={playerName}
+        onSavePlayerName={handleSavePlayerName}
+        leaderboard={leaderboard}
+        playerRank={playerRank}
+        isTop10={isTop10}
+        runs={runs}
+        wickets={wickets}
+        maxWickets={MAX_WICKETS}
+        balls={balls}
+        maxBalls={MAX_BALLS}
+        ballResults={ballResults}
+        phase={phase}
+        battingMode={battingMode}
+        selectedShot={selectedShot}
+        timingProgress={timingProgress}
+        perfectZone={PERFECT_ZONE}
+        banner={banner}
+        fours={fours}
+        sixes={sixes}
+        isNight={isNight}
+        onSelectBattingMode={selectBattingMode}
+        onSelectShot={selectShot}
+        onMoveCrease={moveCrease}
+        onAction={handleAction}
+        onToggleNight={() => setIsNight((n) => !n)}
+        onPlayAgain={handlePlayAgain}
+        onExit={onClose}
+      />
     </div>
   );
 };

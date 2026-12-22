@@ -338,24 +338,61 @@ def test_srh_moment_votes_temp_db(monkeypatch, tmp_path):
         "counts": {"2026_m1": 1, "2026_m2": 1},
     }
 
-    # Category isolation: fan_1 votes in historic independently
-    vh = client.post(
+    # Category isolation: fan_1 votes in 2025, 2024, and historic independently
+    for cat, moment_id in (
+        ("2025", "2025_m1"),
+        ("2024", "2024_m1"),
+        ("historic", "hist_2016"),
+    ):
+        empty_cat = client.get(f"/srh/votes?category={cat}&voter_id=fan_1")
+        assert empty_cat.status_code == 200
+        assert empty_cat.json() == {
+            "category": cat,
+            "total_votes": 0,
+            "user_vote": None,
+            "counts": {},
+        }
+
+        vc = client.post(
+            "/srh/vote",
+            json={"category": cat, "moment_id": moment_id, "voter_id": "fan_1"},
+        )
+        assert vc.status_code == 200
+        assert vc.json() == {
+            "category": cat,
+            "total_votes": 1,
+            "user_vote": moment_id,
+            "counts": {moment_id: 1},
+        }
+
+    # Switch vote in 2025 and verify 2024/2026/historic remain isolated
+    v25_switch = client.post(
         "/srh/vote",
-        json={"category": "historic", "moment_id": "hist_2016", "voter_id": "fan_1"},
+        json={"category": "2025", "moment_id": "2025_m2", "voter_id": "fan_1"},
     )
-    assert vh.status_code == 200
-    assert vh.json() == {
-        "category": "historic",
+    assert v25_switch.status_code == 200
+    assert v25_switch.json() == {
+        "category": "2025",
         "total_votes": 1,
-        "user_vote": "hist_2016",
-        "counts": {"hist_2016": 1},
+        "user_vote": "2025_m2",
+        "counts": {"2025_m2": 1},
     }
 
-    # 2026 votes remain unchanged
+    # 2026, 2024, and historic votes remain unchanged
     check_2026 = client.get("/srh/votes?category=2026&voter_id=fan_1")
     assert check_2026.status_code == 200
     assert check_2026.json()["user_vote"] == "2026_m2"
     assert check_2026.json()["total_votes"] == 2
+
+    check_2024 = client.get("/srh/votes?category=2024&voter_id=fan_1")
+    assert check_2024.status_code == 200
+    assert check_2024.json()["user_vote"] == "2024_m1"
+    assert check_2024.json()["total_votes"] == 1
+
+    check_hist = client.get("/srh/votes?category=historic&voter_id=fan_1")
+    assert check_hist.status_code == 200
+    assert check_hist.json()["user_vote"] == "hist_2016"
+    assert check_hist.json()["total_votes"] == 1
 
     # Validation checks
     assert client.get("/srh/votes?category=invalid").status_code == 422

@@ -2,7 +2,8 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { createVoxelTextures } from "./textures";
-import { buildVoxelStadium, ScoreboardState } from "./stadiumBuilder";
+import { buildVoxelStadium, ScoreboardState, SkyMode } from "./stadiumBuilder";
+import { buildEagleBanner } from "./eagleBanner";
 import { animateRig, BattingShotType, createPlayerRig, PlayerRig, RigPose } from "./playerRig";
 import { evaluateLBW, type LBWResult } from "./lbwEngine";
 import type { CricketFormat } from "../types/cricket";
@@ -30,6 +31,16 @@ export interface PlayEventOptions {
 
 export type UmpireDecisionBanner = "FOUR" | "SIX" | "OUT" | "WIDE" | "NOT OUT";
 
+export type StadiumHotspotKind = "batsman" | "umpire_main" | "umpire_leg";
+export type TutorialFocusTarget =
+  | "pitch"
+  | "scoreboard"
+  | "analytics"
+  | "guess"
+  | "batsman"
+  | "umpire"
+  | "dugout";
+
 export interface StadiumSceneHandle {
   updateScore: (state: ScoreboardState) => void;
   playEvent: (eventType: MatchEventType, options?: WicketKind | PlayEventOptions) => number;
@@ -39,13 +50,16 @@ export interface StadiumSceneHandle {
     onFieldOut?: boolean
   ) => number;
   resetCamera: () => void;
+  focusDugout: () => void;
+  setTutorialFocus: (target: TutorialFocusTarget | null) => void;
   enterBirdsEye: () => void;
   exitBirdsEye: () => void;
   updateMatchContext: (overs: number, format: CricketFormat) => void;
 }
 
 interface StadiumScene3DProps {
-  isNight: boolean;
+  isNight?: boolean;
+  skyMode?: SkyMode;
   enteredStadium: boolean;
   reducedMotion: boolean;
   overs?: number;
@@ -60,12 +74,15 @@ interface StadiumScene3DProps {
   onDugoutHover?: (hovered: boolean) => void;
   onDugoutScreenPos?: (pos: { x: number; y: number } | null) => void;
   onDugoutClick?: () => void;
+  onHotspotChange?: (hotspot: { kind: StadiumHotspotKind; x: number; y: number } | null) => void;
+  onHotspotClick?: (kind: StadiumHotspotKind) => void;
 }
 
 export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps>(
   (
     {
-      isNight,
+      isNight = false,
+      skyMode,
       enteredStadium,
       reducedMotion,
       overs = 15.4,
@@ -80,11 +97,14 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
       onDugoutHover,
       onDugoutScreenPos,
       onDugoutClick,
+      onHotspotChange,
+      onHotspotClick,
     },
     ref
   ) => {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const isNightRef = useRef(isNight);
+    const skyModeRef = useRef<SkyMode>(skyMode ?? (isNight ? "night" : "day"));
     const enteredStadiumRef = useRef(enteredStadium);
     const reducedMotionRef = useRef(reducedMotion);
     const oversRef = useRef(overs);
@@ -99,8 +119,11 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
     const onDugoutHoverRef = useRef(onDugoutHover);
     const onDugoutScreenPosRef = useRef(onDugoutScreenPos);
     const onDugoutClickRef = useRef(onDugoutClick);
+    const onHotspotChangeRef = useRef(onHotspotChange);
+    const onHotspotClickRef = useRef(onHotspotClick);
 
     isNightRef.current = isNight;
+    skyModeRef.current = skyMode ?? (isNight ? "night" : "day");
     enteredStadiumRef.current = enteredStadium;
     reducedMotionRef.current = reducedMotion;
     oversRef.current = overs;
@@ -115,6 +138,8 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
     onDugoutHoverRef.current = onDugoutHover;
     onDugoutScreenPosRef.current = onDugoutScreenPos;
     onDugoutClickRef.current = onDugoutClick;
+    onHotspotChangeRef.current = onHotspotChange;
+    onHotspotClickRef.current = onHotspotClick;
 
     const apiRef = useRef<{
       updateScore: (s: ScoreboardState) => void;
@@ -125,6 +150,8 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
         onFieldOut?: boolean
       ) => number;
       resetCamera: () => void;
+      focusDugout: () => void;
+      setTutorialFocus: (target: TutorialFocusTarget | null) => void;
       enterBirdsEye: () => void;
       exitBirdsEye: () => void;
       updateMatchContext: (overs: number, format: CricketFormat) => void;
@@ -136,6 +163,8 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
       triggerReview: (side, lbwEval, onFieldOut) =>
         apiRef.current?.triggerReview(side, lbwEval, onFieldOut) ?? 3400,
       resetCamera: () => apiRef.current?.resetCamera(),
+      focusDugout: () => apiRef.current?.focusDugout(),
+      setTutorialFocus: (target) => apiRef.current?.setTutorialFocus(target),
       enterBirdsEye: () => apiRef.current?.enterBirdsEye(),
       exitBirdsEye: () => apiRef.current?.exitBirdsEye(),
       updateMatchContext: (ov, fmt) => apiRef.current?.updateMatchContext(ov, fmt),
@@ -192,8 +221,17 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
       controls.enabled = true; // Always allow 360 orbit & zoom
 
       let orbitIdleTimer: number | null = null;
+      let firstInteractAt: number | null = null;
       const handleOrbitStart = () => {
         resettingCamera = false;
+        hotspotSpotlight = null;
+        if (dugoutSpotlight) {
+          dugoutSpotlight = false;
+          if (!dugoutHovered) onDugoutHoverRef.current?.(false);
+        }
+        if (firstInteractAt === null) {
+          firstInteractAt = performance.now();
+        }
         if (orbitIdleTimer !== null) {
           window.clearTimeout(orbitIdleTimer);
           orbitIdleTimer = null;
@@ -235,6 +273,8 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
       const textures = createVoxelTextures();
       const stadium = buildVoxelStadium(textures, isMobile);
       scene.add(stadium.root);
+      const eagleBanner = buildEagleBanner();
+      scene.add(eagleBanner.root);
 
       // Build articulated Minecraft player rigs
       const batsman = createPlayerRig("batsman", textures.srhShirt);
@@ -517,13 +557,76 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
         };
       };
 
-      // Raycasting for SRH Batting Dugout hover & click
+      // Character hotspot glow helpers (batsman, main umpire, leg umpire)
+      const hotspotRingMat = new THREE.MeshBasicMaterial({
+        color: 0xff7a1a,
+        transparent: true,
+        opacity: 0.35,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const hotspotRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.65, 0.92, 24),
+        hotspotRingMat
+      );
+      hotspotRing.rotation.x = -Math.PI / 2;
+      hotspotRing.position.y = 0.16;
+      hotspotRing.visible = false;
+      scene.add(hotspotRing);
+
+      const hotspotLight = new THREE.PointLight(0xff8c24, 0, 8, 2);
+      scene.add(hotspotLight);
+
+      const collectRigMaterials = (rig: PlayerRig): THREE.MeshLambertMaterial[] => {
+        const mats = new Set<THREE.MeshLambertMaterial>();
+        rig.root.traverse((obj) => {
+          if (obj instanceof THREE.Mesh) {
+            const arr = Array.isArray(obj.material) ? obj.material : [obj.material];
+            arr.forEach((m) => {
+              if (m instanceof THREE.MeshLambertMaterial) mats.add(m);
+            });
+          }
+        });
+        return Array.from(mats);
+      };
+
+      const hotspotMaterials: Record<StadiumHotspotKind, THREE.MeshLambertMaterial[]> = {
+        batsman: collectRigMaterials(batsman),
+        umpire_main: collectRigMaterials(umpireMain),
+        umpire_leg: collectRigMaterials(umpireLeg),
+      };
+
+      // Raycasting for SRH Batting Dugout & 3D Character Hotspots (Batsman, Main Umpire, Leg Umpire)
       const raycaster = new THREE.Raycaster();
       const pointerNdc = new THREE.Vector2();
       const dugoutAnchorVec = new THREE.Vector3();
+      const hotspotAnchorVec = new THREE.Vector3();
       let dugoutHovered = false;
+      let dugoutSpotlight = false;
+      let hotspotSpotlight: StadiumHotspotKind | null = null;
       let lastDugoutScreenPos: { x: number; y: number } | null = null;
+      let hoveredHotspot: StadiumHotspotKind | null = null;
+      let lastHotspotPos: { kind: StadiumHotspotKind; x: number; y: number } | null = null;
       let pointerDownPos: { x: number; y: number } | null = null;
+
+      const emitHotspotPos = (next: { kind: StadiumHotspotKind; x: number; y: number } | null) => {
+        if (next === null) {
+          if (lastHotspotPos !== null) {
+            lastHotspotPos = null;
+            onHotspotChangeRef.current?.(null);
+          }
+          return;
+        }
+        if (
+          lastHotspotPos === null ||
+          lastHotspotPos.kind !== next.kind ||
+          Math.abs(lastHotspotPos.x - next.x) >= 0.5 ||
+          Math.abs(lastHotspotPos.y - next.y) >= 0.5
+        ) {
+          lastHotspotPos = next;
+          onHotspotChangeRef.current?.(next);
+        }
+      };
 
       const emitDugoutScreenPos = (next: { x: number; y: number } | null) => {
         if (next === null) {
@@ -552,13 +655,19 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
       };
 
       const setDugoutHoverState = (hovered: boolean) => {
-        if (hovered === dugoutHovered) return;
-        dugoutHovered = hovered;
-        container.style.cursor = hovered ? "pointer" : "";
-        onDugoutHoverRef.current?.(hovered);
-        if (!hovered) {
-          emitDugoutScreenPos(null);
+        if (hovered !== dugoutHovered) {
+          dugoutHovered = hovered;
+          onDugoutHoverRef.current?.(dugoutHovered || dugoutSpotlight);
+          if (!dugoutHovered && !dugoutSpotlight) emitDugoutScreenPos(null);
         }
+        container.style.cursor = dugoutHovered || hoveredHotspot !== null ? "pointer" : "";
+      };
+
+      const detectHotspot = (): StadiumHotspotKind | null => {
+        if (raycaster.intersectObject(batsman.root, true).length > 0) return "batsman";
+        if (raycaster.intersectObject(umpireMain.root, true).length > 0) return "umpire_main";
+        if (raycaster.intersectObject(umpireLeg.root, true).length > 0) return "umpire_leg";
+        return null;
       };
 
       const handlePointerDown = (e: PointerEvent) => {
@@ -568,8 +677,13 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
       const handlePointerMove = (e: PointerEvent) => {
         if (!updatePointerNdc(e.clientX, e.clientY)) return;
         raycaster.setFromCamera(pointerNdc, camera);
-        const hits = raycaster.intersectObject(stadium.battingDugout, true);
-        setDugoutHoverState(hits.length > 0);
+        const dugoutHits = raycaster.intersectObject(stadium.battingDugout, true);
+        const nextHotspot = dugoutHits.length > 0 ? null : detectHotspot();
+        if (nextHotspot !== hoveredHotspot) {
+          hoveredHotspot = nextHotspot;
+          if (!nextHotspot) emitHotspotPos(null);
+        }
+        setDugoutHoverState(dugoutHits.length > 0);
       };
 
       const handlePointerUp = (e: PointerEvent) => {
@@ -581,12 +695,20 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
         raycaster.setFromCamera(pointerNdc, camera);
         const hits = raycaster.intersectObject(stadium.battingDugout, true);
         if (hits.length > 0) {
+          dugoutSpotlight = false;
           onDugoutClickRef.current?.();
+          return;
+        }
+        const clickedHotspot = detectHotspot();
+        if (clickedHotspot) {
+          onHotspotClickRef.current?.(clickedHotspot);
         }
       };
 
       const handlePointerLeave = () => {
         pointerDownPos = null;
+        hoveredHotspot = null;
+        emitHotspotPos(null);
         setDugoutHoverState(false);
       };
 
@@ -618,7 +740,79 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
           stadium.updateScoreboard(state);
         },
         resetCamera: () => {
+          dugoutSpotlight = false;
+          hotspotSpotlight = null;
+          if (!dugoutHovered) onDugoutHoverRef.current?.(false);
+          birdsEyeTransition = null;
           resettingCamera = true;
+        },
+        focusDugout: () => {
+          resettingCamera = false;
+          dugoutSpotlight = true;
+          onDugoutHoverRef.current?.(true);
+          const dugPos = stadium.battingDugout.position.clone();
+          const oppositeDir = new THREE.Vector3(-dugPos.x, 0, -dugPos.z).normalize();
+          const currHoriz = Math.hypot(camera.position.x, camera.position.z);
+          const targetHoriz = Math.min(Math.max(currHoriz, 28), 38);
+          const camPos = oppositeDir.multiplyScalar(targetHoriz);
+          camPos.y = Math.min(Math.max(camera.position.y, 22), 34);
+          birdsEyeTransition = {
+            active: true,
+            elapsed: 0,
+            duration: 0.85,
+            fromPos: camera.position.clone(),
+            fromTarget: controls.target.clone(),
+            toPos: camPos,
+            toTarget: new THREE.Vector3(0, 2.5, 0),
+          };
+        },
+        setTutorialFocus: (target) => {
+          resettingCamera = false;
+          dugoutSpotlight = target === "dugout";
+          hotspotSpotlight =
+            target === "batsman"
+              ? "batsman"
+              : target === "umpire"
+                ? "umpire_main"
+                : null;
+          onDugoutHoverRef.current?.(dugoutHovered || dugoutSpotlight);
+          if (!dugoutHovered && !dugoutSpotlight) emitDugoutScreenPos(null);
+
+          let toPos = broadcastPos.clone();
+          let toTarget = broadcastTarget.clone();
+
+          if (target === "scoreboard") {
+            toPos = new THREE.Vector3(0, 17.5, 22);
+            toTarget = new THREE.Vector3(0, 9.5, -24);
+          } else if (target === "analytics") {
+            toPos = new THREE.Vector3(-18, 17, 22);
+            toTarget = new THREE.Vector3(0, 3, -2);
+          } else if (target === "guess") {
+            toPos = new THREE.Vector3(18, 18, 22);
+            toTarget = new THREE.Vector3(0, 3, -2);
+          } else if (target === "batsman") {
+            toPos = new THREE.Vector3(4, 6.2, 11.5);
+            toTarget = new THREE.Vector3(-8.6, 1.5, -0.18);
+          } else if (target === "umpire") {
+            toPos = new THREE.Vector3(21, 6.8, 11);
+            toTarget = new THREE.Vector3(13.8, 1.5, -1.2);
+          } else if (target === "dugout") {
+            const dugPos = stadium.battingDugout.position.clone();
+            const oppositeDir = new THREE.Vector3(-dugPos.x, 0, -dugPos.z).normalize();
+            toPos = oppositeDir.multiplyScalar(32);
+            toPos.y = 24;
+            toTarget = new THREE.Vector3(0, 2.5, 0);
+          }
+
+          birdsEyeTransition = {
+            active: true,
+            elapsed: 0,
+            duration: 0.85,
+            fromPos: camera.position.clone(),
+            fromTarget: controls.target.clone(),
+            toPos,
+            toTarget,
+          };
         },
         enterBirdsEye: startBirdsEye,
         exitBirdsEye: stopBirdsEye,
@@ -797,11 +991,24 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
         const elapsed = clock.elapsedTime;
         const night = isNightRef.current;
 
-        // Day / Night atmosphere
-        scene.background = new THREE.Color(night ? 0x070d1f : 0x5aaeff);
-        scene.fog = new THREE.FogExp2(night ? 0x070d1f : 0x9bd2ff, night ? 0.0042 : 0.0014);
-        hemiLight.intensity = night ? 0.58 : 1.18;
-        sunLight.intensity = night ? 0.3 : 1.85;
+        // Day (scenic blue-to-orange Uppal sunset gradient) / Night atmosphere
+        if (night) {
+          scene.background = new THREE.Color(0x070d1f);
+          scene.fog = new THREE.FogExp2(0x070d1f, 0.0042);
+          hemiLight.color.setHex(0xdbeafe);
+          hemiLight.intensity = 0.58;
+          sunLight.color.setHex(0xfffbeb);
+          sunLight.intensity = 0.3;
+          sunLight.position.set(22, 46, 26);
+        } else {
+          scene.background = new THREE.Color(0x93c5fd);
+          scene.fog = new THREE.FogExp2(0xfff1e6, 0.0011);
+          hemiLight.color.setHex(0xfff7ed);
+          hemiLight.intensity = 1.15;
+          sunLight.color.setHex(0xffe8cc);
+          sunLight.intensity = 1.82;
+          sunLight.position.set(-28, 28, -22);
+        }
         stadium.updateAtmosphere(elapsed, night);
 
         // Default poses
@@ -1554,12 +1761,14 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
         animateRig(umpireMain, umpPose, elapsed);
         animateRig(umpireLeg, "idle", elapsed);
 
+        const showDugoutGlow = dugoutHovered || dugoutSpotlight;
         stadium.updateCrowd(elapsed, crowdExcitement, wicketCelebrate);
-        stadium.updateDugoutBeacon(elapsed, dugoutHovered);
+        stadium.updateDugoutBeacon(elapsed, showDugoutGlow);
         stadium.stepStumpPhysics(dt);
+        eagleBanner.update(elapsed, dt);
 
-        // Project SRH dugout anchor (0, -0.4, 0) in dugout-local space to CSS pixels when hovered
-        if (dugoutHovered && !vaultOpenRef.current && container.clientWidth > 0 && container.clientHeight > 0) {
+        // Project SRH dugout anchor (0, -0.4, 0) in dugout-local space to CSS pixels when hovered/spotlighted
+        if (showDugoutGlow && !vaultOpenRef.current && container.clientWidth > 0 && container.clientHeight > 0) {
           dugoutAnchorVec.set(0, -0.4, 0);
           stadium.battingDugout.localToWorld(dugoutAnchorVec);
           dugoutAnchorVec.project(camera);
@@ -1573,6 +1782,54 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
           }
         } else {
           emitDugoutScreenPos(null);
+        }
+
+        // Project hovered 3D character (batsman / main umpire / leg umpire) head anchor to CSS pixels
+        // + apply warm golden-orange interactive shine (subtle idle shimmer + bright hover glow)
+        const activeHotspot = hoveredHotspot ?? hotspotSpotlight;
+        const charPulse = 0.5 + 0.5 * Math.sin(elapsed * (activeHotspot ? 5.2 : 2.4));
+        (["batsman", "umpire_main", "umpire_leg"] as StadiumHotspotKind[]).forEach((k) => {
+          const isHov = activeHotspot === k;
+          const intensity = isHov ? 0.42 + charPulse * 0.28 : 0.06 + charPulse * 0.06;
+          const hex = isHov ? 0xff7a1a : 0xff9f40;
+          hotspotMaterials[k].forEach((m) => {
+            m.emissive.setHex(hex);
+            m.emissiveIntensity = intensity;
+          });
+        });
+
+        if (activeHotspot && !vaultOpenRef.current && container.clientWidth > 0 && container.clientHeight > 0) {
+          const rig =
+            activeHotspot === "batsman"
+              ? batsman
+              : activeHotspot === "umpire_main"
+                ? umpireMain
+                : umpireLeg;
+          hotspotRing.visible = true;
+          hotspotRing.position.set(rig.root.position.x, 0.16, rig.root.position.z);
+          const rScale = 1.08 + charPulse * 0.12;
+          hotspotRing.scale.set(rScale, rScale, 1);
+          hotspotRingMat.color.setHex(0xfacc15);
+          hotspotRingMat.opacity = 0.65 + charPulse * 0.25;
+          hotspotLight.position.set(rig.root.position.x, 2.2, rig.root.position.z);
+          hotspotLight.intensity = 6 + charPulse * 4;
+
+          hotspotAnchorVec.set(0, 2.32, 0);
+          rig.root.localToWorld(hotspotAnchorVec);
+          hotspotAnchorVec.project(camera);
+          if (hotspotAnchorVec.z <= 1) {
+            emitHotspotPos({
+              kind: activeHotspot,
+              x: (hotspotAnchorVec.x * 0.5 + 0.5) * container.clientWidth,
+              y: (-hotspotAnchorVec.y * 0.5 + 0.5) * container.clientHeight,
+            });
+          } else {
+            emitHotspotPos(null);
+          }
+        } else {
+          hotspotRing.visible = false;
+          hotspotLight.intensity = 0;
+          emitHotspotPos(null);
         }
 
         // Sync declarative vaultOpen prop with smooth ~0.9s bird's-eye camera transition
@@ -1629,10 +1886,12 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
             camera.position.y = 26;
             camera.lookAt(controls.target);
           }
-          // Smoothly enter stadium mode once the user zooms down to stadium level
+          // Enter stadium mode once user zooms down OR 1.5s after their first rotate/scroll
           if (!enteredStadiumRef.current) {
             const dist = camera.position.distanceTo(controls.target);
-            if (dist <= 50 || camera.position.y <= 34) {
+            const sinceFirstInteract =
+              firstInteractAt !== null ? performance.now() - firstInteractAt : 0;
+            if (dist <= 50 || camera.position.y <= 34 || sinceFirstInteract >= 1500) {
               enteredStadiumRef.current = true;
               onEnterStadiumRef.current?.();
             }
@@ -1671,6 +1930,7 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
         renderer.domElement.removeEventListener("pointerleave", handlePointerLeave);
         container.style.cursor = "";
         controls.dispose();
+        eagleBanner.dispose();
         textures.dispose();
         renderer.dispose();
         if (renderer.domElement.parentNode === container) {

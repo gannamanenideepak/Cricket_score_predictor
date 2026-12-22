@@ -585,13 +585,76 @@ export interface SrhMoment2026 {
 
 export interface SrhMomentHistoric {
   id: string;
-  year: number;
+  year: string | number;
   title: string;
   opponent: string;
   venue: string;
   highlight: string;
   tag: string;
-  image: string | null;
+  image?: string | null;
+}
+
+export interface SrhSeasonStandings {
+  rank: string;
+  record: string;
+  points: number;
+  nrr: string;
+  finish: string;
+}
+
+export interface SrhSeasonMatch {
+  match_no: number;
+  date: string;
+  opponent: string;
+  venue: string;
+  srh_runs: number;
+  opp_runs: number;
+  outcome: "W" | "L" | "NR" | "T";
+}
+
+export interface SrhSeasonMoment {
+  id: string;
+  title: string;
+  date: string;
+  opponent: string;
+  highlight: string;
+  image?: string;
+}
+
+export type SrhSeasonKey = "2026" | "2025" | "2024";
+
+export interface SrhSeasonDataEntry {
+  standings: SrhSeasonStandings;
+  intro: string;
+  kpis: SrhSeasonKpi2026;
+  matches: SrhSeasonMatch[];
+  stats: SrhStatChartItem[];
+  moments: SrhSeasonMoment[];
+}
+
+export interface Srh2027StrategyItem {
+  title: string;
+  detail: string;
+}
+
+export interface Srh2027AuctionBuy {
+  player: string;
+  role_country: string;
+  price: string;
+  key_stats: string;
+  recent_form: string;
+}
+
+export interface Srh2027Data {
+  purse_total: string;
+  purse_spent: string;
+  purse_left: string;
+  slots_filled: string;
+  strike_rate: string;
+  strategy: Srh2027StrategyItem[];
+  squad_image: string;
+  squad_players: string[];
+  auction_buys: Srh2027AuctionBuy[];
 }
 
 export interface SrhVaultData {
@@ -601,9 +664,11 @@ export interface SrhVaultData {
   stats_historical: SrhStatChartItem[];
   moments_2026: SrhMoment2026[];
   moments_historic: SrhMomentHistoric[];
+  season_data: Record<SrhSeasonKey, SrhSeasonDataEntry>;
+  srh_2027: Srh2027Data;
 }
 
-export type SrhVoteCategory = "2026" | "historic";
+export type SrhVoteCategory = "2026" | "2025" | "2024" | "historic";
 
 export interface SrhVotesResponse {
   category: SrhVoteCategory;
