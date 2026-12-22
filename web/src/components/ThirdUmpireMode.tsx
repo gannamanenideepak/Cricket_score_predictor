@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
+import { API_BASE_URL } from "../api/client";
 import { buildVoxelStadium } from "../voxel/stadiumBuilder";
 import { createVoxelTextures } from "../voxel/textures";
 import { animateRig, createPlayerRig, RigPose } from "../voxel/playerRig";
@@ -113,9 +114,7 @@ export interface ThirdUmpireModeProps {
   onClose: () => void;
 }
 
-const API_BASE =
-  (import.meta as unknown as { env?: { VITE_API_URL?: string } }).env?.VITE_API_URL ||
-  "http://127.0.0.1:8002";
+const API_BASE = API_BASE_URL;
 
 const LBW_REPLAY_STEPS = [
   { id: "tracking", label: "1. HAWK-EYE BALL TRACKING", durationMs: 3600 },

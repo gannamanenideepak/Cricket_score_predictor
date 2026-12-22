@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
+import { API_BASE_URL } from "../api/client";
 import { buildVoxelStadium, ScoreboardEventBanner } from "../voxel/stadiumBuilder";
 import { createVoxelTextures } from "../voxel/textures";
 import { animateRig, BattingShotType, createPlayerRig, RigPose } from "../voxel/playerRig";
@@ -32,9 +33,7 @@ import {
   stopActiveEventSounds,
 } from "../utils/sound";
 
-const API_BASE =
-  (import.meta as unknown as { env?: { VITE_API_URL?: string } }).env?.VITE_API_URL ||
-  "http://127.0.0.1:8002";
+const API_BASE = API_BASE_URL;
 const PLAYER_NAME_KEY = "crease_player_name";
 
 export interface RealCricketModeProps {

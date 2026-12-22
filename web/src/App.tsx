@@ -14,7 +14,7 @@ import {
   validateLstmExtras,
   validateMatchInput,
 } from "./types/cricket";
-import { ApiError, fetchMetrics, fetchVenues, pingHealth, predictScore } from "./api/client";
+import { API_BASE_URL, ApiError, fetchMetrics, fetchVenues, pingHealth, predictScore } from "./api/client";
 import {
   BattingShotType,
   BowlingActionType,
@@ -479,10 +479,7 @@ export default function App() {
         vid = `v_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
         window.localStorage.setItem("cm_visitor_id", vid);
       }
-      const apiUrl =
-        (import.meta as unknown as { env?: { VITE_API_URL?: string } }).env?.VITE_API_URL ||
-        "http://127.0.0.1:8002";
-      void fetch(`${apiUrl}/analytics/visit`, {
+      void fetch(`${API_BASE_URL}/analytics/visit`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ visitor_id: vid }),

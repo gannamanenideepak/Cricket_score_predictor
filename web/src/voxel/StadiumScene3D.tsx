@@ -179,7 +179,20 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
       if (!container) return;
 
       const isMobile = container.clientWidth < 768;
-      const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
+      let renderer: THREE.WebGLRenderer;
+      try {
+        renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
+      } catch {
+        const fallback = document.createElement("div");
+        fallback.className =
+          "flex h-full w-full items-center justify-center bg-[#0b140d] p-6 text-center text-[#f4edd8]";
+        fallback.innerHTML =
+          '<div class="max-w-md border-4 border-[#5b3d1e] bg-[#141a15]/95 p-5 shadow-2xl"><p class="font-pixel text-xs text-[#f26522]">3D WEBGL DISABLED</p><p class="mt-2 font-mono text-xs text-slate-200">Your browser blocked WebGL (Hardware Acceleration or Brave Shields). Enable WebGL / Hardware Acceleration and refresh to view the 3D Uppal Stadium.</p></div>';
+        container.appendChild(fallback);
+        return () => {
+          fallback.remove();
+        };
+      }
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
       renderer.setSize(container.clientWidth, container.clientHeight);
       renderer.shadowMap.enabled = !isMobile;
