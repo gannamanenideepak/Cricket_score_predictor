@@ -2,21 +2,15 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
-# Create non-root user for Hugging Face Spaces compatibility
-RUN useradd -m -u 1000 user
-ENV HOME=/home/user \
-    PATH=/home/user/.local/bin:$PATH \
-    PYTHONUNBUFFERED=1 \
+ENV PYTHONUNBUFFERED=1 \
     PORT=7860
 
 COPY api/requirements.txt ./api/requirements.txt
 RUN pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir -r api/requirements.txt
 
-COPY --chown=user:user api ./api
-COPY --chown=user:user models ./models
-
-USER user
+COPY api ./api
+COPY models ./models
 
 EXPOSE 7860
 
