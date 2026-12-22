@@ -150,25 +150,40 @@ function stopCrowdBed(): void {
   }
 }
 
+function bindGestureUnlock(): void {
+  if (bgUnlockBound || typeof window === "undefined") return;
+  bgUnlockBound = true;
+  const events = ["pointerdown", "touchstart", "click", "keydown", "wheel"] as const;
+  const unlock = () => {
+    events.forEach((ev) => window.removeEventListener(ev, unlock, true));
+    bgUnlockBound = false;
+    if (!bgEnabled) return;
+    const ctx = getCtx();
+    if (ctx) {
+      void ctx.resume().then(() => {
+        if (bgEnabled) {
+          startCrowdBed(ctx);
+        }
+      });
+    }
+    if (!bgPausedForBall) {
+      ensureBgAudio()?.play().catch(() => {});
+    }
+  };
+  events.forEach((ev) => window.addEventListener(ev, unlock, { capture: true, passive: true }));
+}
+
 function tryStartBgAudio(): void {
   if (!bgEnabled || bgPausedForBall) return;
   const audio = ensureBgAudio();
   if (!audio) return;
+  if (audioCtx && audioCtx.state === "suspended") {
+    bindGestureUnlock();
+  }
   const p = audio.play();
   if (p && typeof p.catch === "function") {
     p.catch(() => {
-      if (bgUnlockBound || typeof window === "undefined") return;
-      bgUnlockBound = true;
-      const unlock = () => {
-        bgUnlockBound = false;
-        window.removeEventListener("pointerdown", unlock);
-        window.removeEventListener("keydown", unlock);
-        if (bgEnabled && !bgPausedForBall) {
-          ensureBgAudio()?.play().catch(() => {});
-        }
-      };
-      window.addEventListener("pointerdown", unlock, { once: true });
-      window.addEventListener("keydown", unlock, { once: true });
+      bindGestureUnlock();
     });
   }
 }
@@ -275,6 +290,9 @@ export function setAmbientCrowd(enabled: boolean): void {
     void loadCrowdCheerBuffer(ctx);
     void loadSrhThemeBuffer(ctx);
     startCrowdBed(ctx);
+    if (ctx.state === "suspended") {
+      bindGestureUnlock();
+    }
   }
   tryStartBgAudio();
 }
