@@ -492,10 +492,44 @@ def record_site_visit(visitor_id: str) -> Dict[str, int]:
     }
 
 
+SRH_MOMENTS_CATALOG: Dict[str, List[Dict[str, str]]] = {
+    "2026": [
+        {"id": "2026_m1", "title": "Abhishek Sharma's 135* masterclass vs DC"},
+        {"id": "2026_m2", "title": "Double-debutant carnage vs RR"},
+        {"id": "2026_m3", "title": "Chasing 244 at Wankhede vs MI"},
+        {"id": "2026_m4", "title": "First-ever IPL season double over CSK"},
+        {"id": "2026_m5", "title": "5-match winning streak & topping the table vs PBKS"},
+        {"id": "2026_m6", "title": "Record 9th 200+ total in a season vs RCB"},
+    ],
+    "2025": [
+        {"id": "2025_m1", "title": "286/6 & Ishan Kishan's debut century vs RR"},
+        {"id": "2025_m2", "title": "Abhishek Sharma's 141* & chasing 246 vs PBKS"},
+        {"id": "2025_m3", "title": "First-ever IPL victory at Chepauk vs CSK"},
+        {"id": "2025_m4", "title": "Heinrich Klaasen's 37-ball century & 278/3 vs KKR"},
+    ],
+    "2024": [
+        {"id": "2024_m1", "title": "Shattering 11-year IPL record with 277/3 vs MI"},
+        {"id": "2024_m2", "title": "All-time IPL record 287/3 & Head's 39-ball century vs RCB"},
+        {"id": "2024_m3", "title": "125 in Powerplay & 266/7 vs DC"},
+        {"id": "2024_m4", "title": "1-run last-ball thriller vs RR"},
+        {"id": "2024_m5", "title": "Chasing 166 in 9.4 overs vs LSG"},
+        {"id": "2024_m6", "title": "Qualifier 2 spin choke vs RR to reach Final"},
+    ],
+    "historic": [
+        {"id": "hist_2016_title", "title": "2016 Maiden IPL Title Win"},
+        {"id": "hist_2016_2019_warner", "title": "2016-2019 Warner & Bowling Fortress Era"},
+        {"id": "hist_2024_blitz", "title": "2024 Record-Shattering Batting Blitz (277/3 & 287/3)"},
+        {"id": "hist_2024_final", "title": "2024 Run to the IPL Final"},
+        {"id": "hist_2025_chase", "title": "2025 Historic 246 Chase & Abhishek's 141*"},
+        {"id": "hist_2018_final", "title": "2018 Kane Williamson Leading Depleted SRH to Final"},
+    ],
+}
+
+
 def get_admin_overview() -> Dict[str, Any]:
     """Return full database snapshot for admin inspection (all players, scores, votes, and visits)."""
     init_db()
-    with _get_conn() as conn:
+    with contextlib.closing(_get_conn()) as conn:
         v_row = conn.execute(
             "SELECT COUNT(*) AS unique_visitors, COALESCE(SUM(visit_count), 0) AS total_visits FROM site_visits"
         ).fetchone()
@@ -512,6 +546,29 @@ def get_admin_overview() -> Dict[str, Any]:
             "SELECT category, moment_id, COUNT(*) AS votes FROM moment_votes GROUP BY category, moment_id ORDER BY category, votes DESC"
         ).fetchall()
 
+    vote_lookup: Dict[tuple[str, str], int] = {
+        (str(r["category"]), str(r["moment_id"])): int(r["votes"]) for r in vote_rows
+    }
+    moments_by_category: Dict[str, List[Dict[str, Any]]] = {}
+    for cat, items in SRH_MOMENTS_CATALOG.items():
+        cat_total = sum(vote_lookup.get((cat, it["id"]), 0) for it in items)
+        max_votes = max((vote_lookup.get((cat, it["id"]), 0) for it in items), default=0)
+        rows_list = []
+        for it in items:
+            v_count = vote_lookup.get((cat, it["id"]), 0)
+            pct = round((v_count / cat_total) * 100) if cat_total > 0 else 0
+            rows_list.append(
+                {
+                    "moment_id": it["id"],
+                    "title": it["title"],
+                    "votes": v_count,
+                    "percentage": f"{pct}%",
+                    "status": "TOP VOTED" if (max_votes > 0 and v_count == max_votes) else "",
+                }
+            )
+        rows_list.sort(key=lambda r: (-int(r["votes"]), r["moment_id"]))
+        moments_by_category[cat] = rows_list
+
     return {
         "db_path": DB_PATH,
         "visitors": {
@@ -522,4 +579,5 @@ def get_admin_overview() -> Dict[str, Any]:
         "super_over": [dict(r) for r in super_rows],
         "umpire": [dict(r) for r in umpire_rows],
         "moment_votes": [dict(r) for r in vote_rows],
+        "moments_by_category": moments_by_category,
     }

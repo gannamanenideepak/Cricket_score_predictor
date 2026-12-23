@@ -34,12 +34,14 @@ export interface StadiumBuild {
   root: THREE.Group;
   battingDugout: THREE.Group;
   bowlingDugout: THREE.Group;
+  fanStand: THREE.Group;
   leftStumps: StumpSet;
   rightStumps: StumpSet;
   updateScoreboard: (state: ScoreboardState) => void;
   updateCrowd: (time: number, excitement: number, wicketCelebrate?: boolean) => void;
   updateAtmosphere: (time: number, skyMode: SkyMode | boolean) => void;
   updateDugoutBeacon: (time: number, hovered: boolean) => void;
+  updateFanStandBeacon: (time: number, hovered: boolean) => void;
   resetStumps: () => void;
   scatterLeftStumps: () => void;
   setZingBails: (end: "left" | "right", lit: boolean, popped: boolean, popProgress?: number) => void;
@@ -439,6 +441,67 @@ export function buildVoxelStadium(
   const dugoutGlowLight = new THREE.PointLight(0xff7a00, 0, 20);
   dugoutGlowLight.position.set(0, 1.8, 0.4);
   battingDugout.add(dugoutGlowLight);
+
+  // Interactive Orange Army Fan Stand Sector (East-South-East audience stand)
+  const fanStand = new THREE.Group();
+  const fanStandAngle = -Math.PI * 0.22;
+  const fanStandR = tier1Start + 5.2;
+  fanStand.position.set(
+    Math.cos(fanStandAngle) * fanStandR,
+    4.6,
+    -Math.sin(fanStandAngle) * fanStandR
+  );
+  fanStand.lookAt(0, 4.6, 0);
+
+  const fanHitboxMat = new THREE.MeshBasicMaterial({
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+  });
+  const fanHitbox = new THREE.Mesh(new THREE.BoxGeometry(16, 10, 10), fanHitboxMat);
+  fanStand.add(fanHitbox);
+
+  const fanRingMat = new THREE.MeshBasicMaterial({
+    color: 0xfacc15,
+    transparent: true,
+    opacity: 0.3,
+    side: THREE.DoubleSide,
+  });
+  const fanRing = new THREE.Mesh(new THREE.RingGeometry(4.6, 5.4, 28), fanRingMat);
+  fanRing.rotation.x = -Math.PI * 0.5;
+  fanRing.position.set(0, -1.2, 3.6);
+  fanStand.add(fanRing);
+
+  const fanGlowLight = new THREE.PointLight(0xff8c00, 0, 28);
+  fanGlowLight.position.set(0, 3.5, 2.5);
+  fanStand.add(fanGlowLight);
+
+  const fanCanvas = document.createElement("canvas");
+  fanCanvas.width = 320;
+  fanCanvas.height = 76;
+  const fCtx = fanCanvas.getContext("2d");
+  if (fCtx) {
+    fCtx.fillStyle = "rgba(18, 24, 19, 0.94)";
+    fCtx.fillRect(4, 4, 312, 68);
+    fCtx.strokeStyle = "#facc15";
+    fCtx.lineWidth = 4;
+    fCtx.strokeRect(4, 4, 312, 68);
+    fCtx.fillStyle = "#ff7a1a";
+    fCtx.font = "bold 24px monospace";
+    fCtx.textAlign = "center";
+    fCtx.textBaseline = "middle";
+    fCtx.fillText("★ ORANGE ARMY FANS", 160, 27);
+    fCtx.fillStyle = "#fde68a";
+    fCtx.font = "bold 16px monospace";
+    fCtx.fillText("VOTE BEST MOMENTS", 160, 52);
+  }
+  const fanMarkerTex = new THREE.CanvasTexture(fanCanvas);
+  const fanMarkerMat = new THREE.SpriteMaterial({ map: fanMarkerTex, transparent: true });
+  const fanMarker = new THREE.Sprite(fanMarkerMat);
+  fanMarker.position.set(0, 6.2, 0.5);
+  fanMarker.scale.set(6.2, 1.5, 1);
+  fanStand.add(fanMarker);
+  root.add(fanStand);
 
   // Interactive SRH Dugout beacon ring (ground) + floating pixel "★ SRH" marker
   const beaconRingMat = new THREE.MeshBasicMaterial({
@@ -1610,6 +1673,19 @@ export function buildVoxelStadium(
     dugoutGlowLight.intensity = hovered ? 18 + pulse * 10 : 0;
   };
 
+  const updateFanStandBeacon = (time: number, hovered: boolean) => {
+    const pulse = 0.5 + 0.5 * Math.sin(time * (hovered ? 5.2 : 2.5));
+    fanRingMat.opacity = hovered ? 0.78 + pulse * 0.2 : 0.22 + pulse * 0.16;
+    fanRingMat.color.setHex(hovered ? 0xfacc15 : 0xff7a1a);
+    const ringScale = hovered ? 1.25 + pulse * 0.08 : 1.0 + pulse * 0.04;
+    fanRing.scale.set(ringScale, ringScale, 1);
+
+    fanMarker.position.y = (hovered ? 7.2 : 6.0) + Math.sin(time * 2.3) * 0.22;
+    const markerScale = hovered ? 1.35 : 1.0;
+    fanMarker.scale.set(6.2 * markerScale, 1.5 * markerScale, 1);
+    fanGlowLight.intensity = hovered ? 26 + pulse * 12 : 0;
+  };
+
   let stumpsScattered = false;
 
   const resetStumps = () => {
@@ -1701,12 +1777,14 @@ export function buildVoxelStadium(
     root,
     battingDugout,
     bowlingDugout,
+    fanStand,
     leftStumps,
     rightStumps,
     updateScoreboard,
     updateCrowd,
     updateAtmosphere,
     updateDugoutBeacon,
+    updateFanStandBeacon,
     resetStumps,
     scatterLeftStumps,
     setZingBails,

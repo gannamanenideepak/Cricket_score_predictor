@@ -1,82 +1,22 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import rawVaultData from "../data/srhVaultData.json";
-import { castSrhVote, fetchSrhVotes } from "../api/client";
 import { InteractiveSrhChart } from "./InteractiveSrhChart";
 import type {
-  SrhMomentHistoric,
   SrhSeasonDataEntry,
   SrhSeasonMatch,
-  SrhSeasonMoment,
   SrhStatChartItem,
   SrhVaultData,
-  SrhVoteCategory,
-  SrhVotesResponse,
 } from "../types/cricket";
 
 const VAULT_DATA = rawVaultData as unknown as SrhVaultData;
 
 type YearTab = "2027" | "2026" | "2025" | "2024" | "2013-2026";
 type SeasonYear = "2026" | "2025" | "2024";
-type SeasonSubTab = "stats" | "moments";
-type HistoricSubTab = "stats" | "moments";
 
 interface SrhVaultModalProps {
   reducedMotion: boolean;
   onClose: () => void;
-}
-
-const VOTER_STORAGE_KEY = "crease_voter_id";
-const OFFLINE_VOTES_KEY = "crease_srh_offline_votes";
-
-function getOrCreateVoterId(): string {
-  try {
-    const existing = window.localStorage.getItem(VOTER_STORAGE_KEY);
-    if (existing && existing.trim()) return existing;
-    const generated =
-      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-        ? crypto.randomUUID()
-        : `fan_${Math.random().toString(36).slice(2)}_${Date.now().toString(36)}`;
-    window.localStorage.setItem(VOTER_STORAGE_KEY, generated);
-    return generated;
-  } catch {
-    return `fan_${Date.now().toString(36)}`;
-  }
-}
-
-function readOfflineVotes(category: SrhVoteCategory): SrhVotesResponse {
-  try {
-    const raw = window.localStorage.getItem(OFFLINE_VOTES_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<Record<SrhVoteCategory, SrhVotesResponse>>;
-      if (parsed[category]) return parsed[category]!;
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return { category, total_votes: 0, user_vote: null, counts: {} };
-}
-
-function writeOfflineVote(category: SrhVoteCategory, momentId: string): SrhVotesResponse {
-  const prev = readOfflineVotes(category);
-  const nextCounts = { ...prev.counts };
-  let total = prev.total_votes;
-  if (prev.user_vote && nextCounts[prev.user_vote]) {
-    nextCounts[prev.user_vote] = Math.max(0, nextCounts[prev.user_vote] - 1);
-    total = Math.max(0, total - 1);
-  }
-  nextCounts[momentId] = (nextCounts[momentId] ?? 0) + 1;
-  total += 1;
-  const next: SrhVotesResponse = { category, total_votes: total, user_vote: momentId, counts: nextCounts };
-  try {
-    const raw = window.localStorage.getItem(OFFLINE_VOTES_KEY);
-    const parsed = raw ? (JSON.parse(raw) as Record<string, SrhVotesResponse>) : {};
-    parsed[category] = next;
-    window.localStorage.setItem(OFFLINE_VOTES_KEY, JSON.stringify(parsed));
-  } catch {
-    // ignore storage errors
-  }
-  return next;
 }
 
 const YEAR_TABS: Array<{ id: YearTab; label: string; badge: string }> = [
@@ -94,11 +34,7 @@ function shortPlayerName(name: string): string {
 }
 
 export const SrhVaultModal: React.FC<SrhVaultModalProps> = ({ reducedMotion, onClose }) => {
-  const voterId = useMemo(() => getOrCreateVoterId(), []);
-
-  const [yearTab, setYearTab] = useState<YearTab>("2026");
-  const [seasonSubTab, setSeasonSubTab] = useState<SeasonSubTab>("stats");
-  const [historicSubTab, setHistoricSubTab] = useState<HistoricSubTab>("stats");
+  const [yearTab, setYearTab] = useState<YearTab>("2027");
 
   const [selectedStatByYear, setSelectedStatByYear] = useState<Record<SeasonYear, string>>({
     "2026": VAULT_DATA.season_data["2026"]?.stats[0]?.id ?? "",
@@ -110,34 +46,31 @@ export const SrhVaultModal: React.FC<SrhVaultModalProps> = ({ reducedMotion, onC
   );
 
   const [hoveredMatch, setHoveredMatch] = useState<number | null>(null);
-  const [hoveredMomentId, setHoveredMomentId] = useState<string | null>(null);
-  const [zoomedMoment, setZoomedMoment] = useState<{ title: string; image: string } | null>(null);
-  const [votesByCat, setVotesByCat] = useState<Record<SrhVoteCategory, SrhVotesResponse>>({
-    "2026": { category: "2026", total_votes: 0, user_vote: null, counts: {} },
-    "2025": { category: "2025", total_votes: 0, user_vote: null, counts: {} },
-    "2024": { category: "2024", total_votes: 0, user_vote: null, counts: {} },
-    historic: { category: "historic", total_votes: 0, user_vote: null, counts: {} },
-  });
-  const [votingMomentId, setVotingMomentId] = useState<string | null>(null);
+  const [carouselPaused, setCarouselPaused] = useState<boolean>(false);
   const [zoomedChart, setZoomedChart] = useState<SrhStatChartItem | null>(null);
 
+  // Auto-advance the active Interactive Analytics Chart every 3 seconds
   useEffect(() => {
-    let active = true;
-    (async () => {
-      const cats: SrhVoteCategory[] = ["2026", "2025", "2024", "historic"];
-      const results = await Promise.all(cats.map((c) => fetchSrhVotes(c, voterId)));
-      if (!active) return;
-      const next = { ...votesByCat };
-      cats.forEach((c, idx) => {
-        next[c] = results[idx] ?? readOfflineVotes(c);
-      });
-      setVotesByCat(next);
-    })();
-    return () => {
-      active = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [voterId]);
+    if (yearTab === "2027" || carouselPaused || zoomedChart) return;
+    const timer = window.setInterval(() => {
+      if (yearTab === "2013-2026") {
+        const list = VAULT_DATA.stats_historical;
+        if (list.length === 0) return;
+        setSelectedHistStatId((prev) => {
+          const idx = list.findIndex((s) => s.id === prev);
+          return list[(idx + 1) % list.length].id;
+        });
+      } else {
+        const list = VAULT_DATA.season_data[yearTab]?.stats ?? [];
+        if (list.length === 0) return;
+        setSelectedStatByYear((prev) => {
+          const idx = list.findIndex((s) => s.id === prev[yearTab]);
+          return { ...prev, [yearTab]: list[(idx + 1) % list.length].id };
+        });
+      }
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [yearTab, carouselPaused, zoomedChart]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -149,64 +82,6 @@ export const SrhVaultModal: React.FC<SrhVaultModalProps> = ({ reducedMotion, onC
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [zoomedChart, onClose]);
-
-  const handleVote = async (category: SrhVoteCategory, momentId: string) => {
-    setVotingMomentId(momentId);
-    const liveRes = await castSrhVote(category, momentId, voterId);
-    const nextState = liveRes ?? writeOfflineVote(category, momentId);
-    setVotesByCat((prev) => ({ ...prev, [category]: nextState }));
-    setVotingMomentId(null);
-  };
-
-  /** Before user votes: show ONLY the VOTE button (no 0% fan share). After voting: show % + bar on the right side. */
-  const renderVoteControl = (
-    category: SrhVoteCategory,
-    momentId: string,
-    voteState: SrhVotesResponse
-  ) => {
-    const hasVoted = voteState.user_vote !== null;
-    const isVoted = voteState.user_vote === momentId;
-    const isBusy = votingMomentId === momentId;
-    const count = voteState.counts[momentId] ?? 0;
-    const total = voteState.total_votes;
-    const pct = total > 0 ? Math.round((count / total) * 100) : 0;
-
-    return (
-      <div className="mt-2 flex items-center justify-end gap-2 border-t border-[#e6dcc0] pt-2">
-        {hasVoted && (
-          <div className="flex flex-1 items-center gap-2">
-            <div className="h-2.5 flex-1 overflow-hidden border border-[#5b3d1e] bg-[#e6dcc0] p-0.5">
-              <div
-                className={`h-full transition-all duration-300 ${
-                  isVoted ? "bg-[#ea580c]" : "bg-[#f97316]"
-                }`}
-                style={{ width: `${pct}%` }}
-              />
-            </div>
-            <span className="shrink-0 font-mono text-[11px] font-bold text-[#9a3412]">
-              {pct}% ({count})
-            </span>
-          </div>
-        )}
-
-        <button
-          type="button"
-          disabled={isBusy}
-          onClick={(e) => {
-            e.stopPropagation();
-            handleVote(category, momentId);
-          }}
-          className={`min-h-[34px] shrink-0 border-2 px-3 py-1.5 font-pixel text-[7px] transition-colors focus:outline-none focus:ring-2 focus:ring-[#f97316] ${
-            isVoted
-              ? "border-[#14532d] bg-[#22c55e] text-[#052e16]"
-              : "border-[#9a3412] bg-[#f97316] text-white hover:bg-[#ea580c]"
-          } disabled:opacity-60`}
-        >
-          {isBusy ? "..." : isVoted ? "VOTED ✓" : "VOTE"}
-        </button>
-      </div>
-    );
-  };
 
   /** Match-by-match Green (Win) & Red (Loss) dots with hover/tap detail */
   const renderMatchDots = (matches: SrhSeasonMatch[]) => {
@@ -317,83 +192,157 @@ export const SrhVaultModal: React.FC<SrhVaultModalProps> = ({ reducedMotion, onC
     );
   };
 
-  /** Side-by-side Question Explorer: Scrollable Question List on Left + Active Chart on Right */
+  /** LinkedIn-style Interactive Chart Carousel (Left) + All Question Buttons (Right, no scrollbar) */
   const renderSideBySideExplorer = (
     items: SrhStatChartItem[],
     activeItem: SrhStatChartItem | undefined,
     onSelect: (id: string) => void,
     heading: string
-  ) => (
-    <div className="grid gap-3 md:grid-cols-[240px_1fr] lg:grid-cols-[265px_1fr]">
-      {/* Left: Scrollable Question Buttons */}
-      <div className="flex min-w-0 flex-col border-2 border-[#cbbd99] bg-[#fbf7ec]">
-        <div className="border-b-2 border-[#cbbd99] bg-[#e6dcc0]/70 px-3 py-2">
-          <span className="font-pixel text-[7px] text-[#265917]">
-            {heading} ({items.length})
-          </span>
-        </div>
-        <div className="srh-scroll max-h-[145px] space-y-1.5 overflow-y-auto p-2 md:max-h-[220px] lg:max-h-[370px]">
-          {items.map((item) => {
-            const active = activeItem?.id === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onSelect(item.id)}
-                className={`flex w-full items-start gap-2 border-2 px-2.5 py-2 text-left transition-colors focus:outline-none focus:ring-2 focus:ring-[#f97316] ${
-                  active
-                    ? "border-[#ea580c] bg-[#ffedd5] text-[#7c2d12]"
-                    : "border-[#cbbd99] bg-white text-[#1f241c] hover:border-[#f97316]"
-                }`}
-              >
-                <span
-                  className={`mt-0.5 shrink-0 px-1 py-0.5 font-pixel text-[6px] ${
-                    active ? "bg-[#ea580c] text-white" : "bg-[#e6dcc0] text-[#574b35]"
-                  }`}
-                >
-                  Q{item.question_number}
-                </span>
-                <span className="line-clamp-2 text-[11px] font-semibold leading-snug">
-                  {item.title}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+  ) => {
+    const activeIndex = activeItem ? items.findIndex((i) => i.id === activeItem.id) : 0;
+    const safeIdx = activeIndex >= 0 ? activeIndex : 0;
+    const goPrev = () => {
+      if (items.length === 0) return;
+      onSelect(items[(safeIdx - 1 + items.length) % items.length].id);
+    };
+    const goNext = () => {
+      if (items.length === 0) return;
+      onSelect(items[(safeIdx + 1) % items.length].id);
+    };
 
-      {/* Right: Active Interactive Chart + Insight */}
-      {activeItem && (
-        <div className="flex min-w-0 flex-col justify-between border-2 border-[#cbbd99] bg-[#fbf7ec] p-2.5 sm:p-3">
-          <div className="min-w-0">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex min-w-0 flex-1 items-center gap-2">
-                <span className="shrink-0 border border-[#9a3412] bg-[#f97316] px-1.5 py-0.5 font-pixel text-[7px] text-white">
-                  Q{activeItem.question_number}
-                </span>
-                <h4 className="min-w-0 break-words text-xs font-extrabold text-[#1f241c] sm:text-sm">
-                  {activeItem.title}
-                </h4>
+    return (
+      <div className="grid items-stretch gap-2.5 lg:grid-cols-[1fr_320px]">
+        {/* Left: LinkedIn-Style Interactive Chart Carousel */}
+        {activeItem && (
+          <div
+            onMouseEnter={() => setCarouselPaused(true)}
+            onMouseLeave={() => setCarouselPaused(false)}
+            className="relative flex min-w-0 flex-col justify-between border-2 border-[#cbbd99] bg-[#fbf7ec] p-2.5"
+          >
+            <div className="min-w-0">
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex min-w-0 flex-1 items-center gap-2">
+                  <span className="shrink-0 border border-[#9a3412] bg-[#f97316] px-1.5 py-0.5 font-pixel text-[7px] text-white">
+                    {safeIdx + 1} / {items.length}
+                  </span>
+                  <h4 className="min-w-0 truncate text-xs font-extrabold text-[#1f241c] sm:text-sm">
+                    {activeItem.title}
+                  </h4>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setCarouselPaused((p) => !p)}
+                    className={`min-h-[28px] border-2 px-2 py-0.5 font-pixel text-[6.5px] ${
+                      carouselPaused
+                        ? "border-[#9a3412] bg-[#ffedd5] text-[#9a3412]"
+                        : "border-[#166534] bg-[#dcfce7] text-[#14532d]"
+                    }`}
+                  >
+                    {carouselPaused ? "▶ 3S" : "⏸ 3S"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setZoomedChart(activeItem)}
+                    className="min-h-[28px] border-2 border-[#574b35] bg-[#e6dcc0] px-2 py-0.5 font-pixel text-[6.5px] text-[#1f241c] hover:bg-[#d8cbb0]"
+                  >
+                    ⤢ Expand
+                  </button>
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setZoomedChart(activeItem)}
-                className="min-h-[34px] shrink-0 border-2 border-[#574b35] bg-[#e6dcc0] px-2.5 py-1.5 font-pixel text-[7px] text-[#1f241c] hover:bg-[#d8cbb0]"
-              >
-                ⤢ Expand
-              </button>
+
+              {/* Carousel Stage with Left/Right LinkedIn-style Arrow Buttons */}
+              <div className="relative flex items-center">
+                <button
+                  type="button"
+                  onClick={goPrev}
+                  aria-label="Previous chart"
+                  className="absolute left-1.5 z-10 flex h-8 w-8 items-center justify-center rounded-full border-2 border-[#5b3d1e] bg-[#f4edd8]/95 font-pixel text-[9px] text-[#1f241c] shadow-md hover:bg-[#f97316] hover:text-white"
+                >
+                  ◀
+                </button>
+                <div className="w-full min-w-0">
+                  {activeItem.chart && <InteractiveSrhChart chart={activeItem.chart} height={240} />}
+                </div>
+                <button
+                  type="button"
+                  onClick={goNext}
+                  aria-label="Next chart"
+                  className="absolute right-1.5 z-10 flex h-8 w-8 items-center justify-center rounded-full border-2 border-[#5b3d1e] bg-[#f4edd8]/95 font-pixel text-[9px] text-[#1f241c] shadow-md hover:bg-[#f97316] hover:text-white"
+                >
+                  ▶
+                </button>
+              </div>
             </div>
 
-            {activeItem.chart && <InteractiveSrhChart chart={activeItem.chart} height={285} />}
-          </div>
+            <div className="mt-2 space-y-1.5">
+              <p className="border-l-4 border-[#f97316] bg-white px-2.5 py-1.5 text-[11px] font-medium leading-snug text-[#1f241c]">
+                {activeItem.insight}
+              </p>
 
-          <p className="mt-2.5 border-l-4 border-[#f97316] bg-white px-3 py-2 text-xs font-medium leading-relaxed text-[#1f241c]">
-            {activeItem.insight}
-          </p>
+              {/* Continuous LinkedIn-style Carousel Dots */}
+              <div className="flex flex-wrap items-center justify-center gap-1.5 pt-0.5">
+                {items.map((item, idx) => {
+                  const active = idx === safeIdx;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      aria-label={`Slide ${idx + 1}: ${item.title}`}
+                      onClick={() => onSelect(item.id)}
+                      className={`h-2 rounded-full transition-all ${
+                        active
+                          ? "w-5 bg-[#f97316]"
+                          : "w-2 bg-[#cbbd99] hover:bg-[#ea580c]"
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Right: All Question Buttons in a Single No-Scroll Grid */}
+        <div className="flex min-w-0 flex-col justify-between border-2 border-[#cbbd99] bg-[#fbf7ec] p-2">
+          <div className="mb-1.5 flex items-center justify-between gap-1 border-b border-[#e6dcc0] pb-1">
+            <span className="font-pixel text-[6.5px] text-[#265917]">
+              {heading} ({items.length})
+            </span>
+            <span className="font-mono text-[9.5px] font-bold text-[#9a3412]">3s Auto</span>
+          </div>
+          <div className="grid flex-1 grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-2">
+            {items.map((item) => {
+              const active = activeItem?.id === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onSelect(item.id)}
+                  className={`flex items-center gap-1 border px-1.5 py-1 text-left transition-all focus:outline-none focus:ring-2 focus:ring-[#f97316] ${
+                    active
+                      ? "border-[#9a3412] bg-[#f97316] text-white shadow-sm"
+                      : "border-[#cbbd99] bg-white text-[#1f241c] hover:border-[#f97316] hover:bg-[#fff7ed]"
+                  }`}
+                >
+                  <span
+                    className={`shrink-0 px-1 py-0.5 font-pixel text-[5.5px] ${
+                      active ? "bg-white text-[#c2410c]" : "bg-[#e6dcc0] text-[#574b35]"
+                    }`}
+                  >
+                    Q{item.question_number}
+                  </span>
+                  <span className="line-clamp-2 text-[9.5px] font-bold leading-tight">
+                    {item.title}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
-      )}
-    </div>
-  );
+      </div>
+    );
+  };
 
   const render2027Tab = () => {
     const s27 = VAULT_DATA.srh_2027;
@@ -497,174 +446,66 @@ export const SrhVaultModal: React.FC<SrhVaultModalProps> = ({ reducedMotion, onC
   const renderSeasonTab = (year: SeasonYear) => {
     const entry: SrhSeasonDataEntry | undefined = VAULT_DATA.season_data[year];
     if (!entry) return null;
-    const voteState = votesByCat[year];
     const activeStatId = selectedStatByYear[year];
     const activeStat = entry.stats.find((s) => s.id === activeStatId) ?? entry.stats[0];
 
     return (
-      <div className="space-y-3">
-        {/* Bold, Unmistakable Sub-Buttons: Season Stats vs Best Moments */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#cbbd99] pb-2.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setSeasonSubTab("stats")}
-              className={`min-h-[36px] border-2 px-2.5 py-1.5 font-pixel text-[7px] transition-all sm:px-4 sm:text-[8px] ${
-                seasonSubTab === "stats"
-                  ? "border-[#9a3412] bg-[#f97316] text-white shadow-sm"
-                  : "border-[#5b3d1e] bg-white text-[#1f241c] hover:bg-[#ffedd5]"
-              }`}
-            >
-              📊 {year} Season Stats
-            </button>
-            <button
-              type="button"
-              onClick={() => setSeasonSubTab("moments")}
-              className={`min-h-[36px] border-2 px-2.5 py-1.5 font-pixel text-[7px] transition-all sm:px-4 sm:text-[8px] ${
-                seasonSubTab === "moments"
-                  ? "border-[#854d0e] bg-[#facc15] text-[#422006] shadow-sm"
-                  : "border-[#ca8a04] bg-[#fef9c3] text-[#713f12] hover:bg-[#fde047]"
-              }`}
-            >
-              ★ Best Moments (Fan Vote · {entry.moments.length})
-            </button>
+      <div className="space-y-2.5">
+        {/* Standings + Top Batter & Top Bowler all in one compact top bar */}
+        <div className="grid grid-cols-2 gap-2 border-2 border-[#cbbd99] bg-white p-2.5 sm:grid-cols-4 lg:grid-cols-7">
+          <div>
+            <div className="font-pixel text-[6px] text-[#9a3412]">LEAGUE RANK</div>
+            <div className="mt-0.5 font-mono text-sm font-extrabold text-[#1f241c]">
+              {entry.standings.rank}
+            </div>
           </div>
-          {seasonSubTab === "moments" && voteState.user_vote !== null && (
-            <span className="border-2 border-[#9a3412] bg-[#ffedd5] px-2.5 py-1 font-mono text-xs font-bold text-[#9a3412]">
-              {voteState.total_votes} Global {voteState.total_votes === 1 ? "Vote" : "Votes"}
-            </span>
-          )}
+          <div>
+            <div className="font-pixel text-[6px] text-[#9a3412]">RECORD (P-W-L-NR)</div>
+            <div className="mt-0.5 font-mono text-sm font-extrabold text-[#1f241c]">
+              {entry.standings.record}
+            </div>
+          </div>
+          <div>
+            <div className="font-pixel text-[6px] text-[#9a3412]">POINTS</div>
+            <div className="mt-0.5 font-mono text-sm font-extrabold text-[#1f241c]">
+              {entry.standings.points}
+            </div>
+          </div>
+          <div>
+            <div className="font-pixel text-[6px] text-[#9a3412]">NRR</div>
+            <div className="mt-0.5 font-mono text-sm font-extrabold text-[#1f241c]">
+              {entry.standings.nrr}
+            </div>
+          </div>
+          <div>
+            <div className="font-pixel text-[6px] text-[#9a3412]">PLAYOFF FINISH</div>
+            <div className="mt-0.5 font-mono text-xs font-bold text-[#9a3412]">
+              {entry.standings.finish}
+            </div>
+          </div>
+          <div className="border-t border-[#e6dcc0] pt-1 lg:border-l lg:border-t-0 lg:pl-2 lg:pt-0">
+            <div className="font-pixel text-[6px] text-[#265917]">TOP BATTER</div>
+            <div className="mt-0.5 whitespace-nowrap font-mono text-xs font-extrabold text-[#1f241c]">
+              {shortPlayerName(entry.kpis.top_batter.name)} ({entry.kpis.top_batter.runs})
+            </div>
+          </div>
+          <div className="border-t border-[#e6dcc0] pt-1 lg:border-l lg:border-t-0 lg:pl-2 lg:pt-0">
+            <div className="font-pixel text-[6px] text-[#265917]">TOP BOWLER</div>
+            <div className="mt-0.5 whitespace-nowrap font-mono text-xs font-extrabold text-[#1f241c]">
+              {shortPlayerName(entry.kpis.top_bowler.name)} ({entry.kpis.top_bowler.wickets}w)
+            </div>
+          </div>
         </div>
 
-        {seasonSubTab === "stats" ? (
-          <div className="space-y-2.5">
-            {/* Standings + Top Batter & Top Bowler all in one compact top bar */}
-            <div className="grid grid-cols-2 gap-2 border-2 border-[#cbbd99] bg-white p-2.5 sm:grid-cols-4 lg:grid-cols-7">
-              <div>
-                <div className="font-pixel text-[6px] text-[#9a3412]">LEAGUE RANK</div>
-                <div className="mt-0.5 font-mono text-sm font-extrabold text-[#1f241c]">
-                  {entry.standings.rank}
-                </div>
-              </div>
-              <div>
-                <div className="font-pixel text-[6px] text-[#9a3412]">RECORD (P-W-L-NR)</div>
-                <div className="mt-0.5 font-mono text-sm font-extrabold text-[#1f241c]">
-                  {entry.standings.record}
-                </div>
-              </div>
-              <div>
-                <div className="font-pixel text-[6px] text-[#9a3412]">POINTS</div>
-                <div className="mt-0.5 font-mono text-sm font-extrabold text-[#1f241c]">
-                  {entry.standings.points}
-                </div>
-              </div>
-              <div>
-                <div className="font-pixel text-[6px] text-[#9a3412]">NRR</div>
-                <div className="mt-0.5 font-mono text-sm font-extrabold text-[#1f241c]">
-                  {entry.standings.nrr}
-                </div>
-              </div>
-              <div>
-                <div className="font-pixel text-[6px] text-[#9a3412]">PLAYOFF FINISH</div>
-                <div className="mt-0.5 font-mono text-xs font-bold text-[#9a3412]">
-                  {entry.standings.finish}
-                </div>
-              </div>
-              <div className="border-t border-[#e6dcc0] pt-1 lg:border-l lg:border-t-0 lg:pl-2 lg:pt-0">
-                <div className="font-pixel text-[6px] text-[#265917]">TOP BATTER</div>
-                <div className="mt-0.5 whitespace-nowrap font-mono text-xs font-extrabold text-[#1f241c]">
-                  {shortPlayerName(entry.kpis.top_batter.name)} ({entry.kpis.top_batter.runs})
-                </div>
-              </div>
-              <div className="border-t border-[#e6dcc0] pt-1 lg:border-l lg:border-t-0 lg:pl-2 lg:pt-0">
-                <div className="font-pixel text-[6px] text-[#265917]">TOP BOWLER</div>
-                <div className="mt-0.5 whitespace-nowrap font-mono text-xs font-extrabold text-[#1f241c]">
-                  {shortPlayerName(entry.kpis.top_bowler.name)} ({entry.kpis.top_bowler.wickets}w)
-                </div>
-              </div>
-            </div>
+        {/* Match-by-Match Green & Red Dots */}
+        {renderMatchDots(entry.matches)}
 
-            {/* Match-by-Match Green & Red Dots */}
-            {renderMatchDots(entry.matches)}
-
-            {/* Side-by-Side Question List (Left) + Interactive Chart (Right) */}
-            {renderSideBySideExplorer(
-              entry.stats,
-              activeStat,
-              (id) => setSelectedStatByYear((prev) => ({ ...prev, [year]: id })),
-              `${year} STATS`
-            )}
-          </div>
-        ) : (
-          <div className="space-y-2.5">
-            {/* 2-3 Line SRH Intro */}
-            <div className="border-2 border-[#ea580c] bg-[#fff7ed] px-3 py-2 text-xs leading-relaxed text-[#332d21]">
-              <span className="mr-1.5 font-pixel text-[7px] text-[#9a3412]">SRH {year}:</span>
-              {entry.intro}
-            </div>
-
-            {/* Compact 3-Column Grid so all cards fit cleanly without scrolling */}
-            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-              {entry.moments.map((m: SrhSeasonMoment, idx: number) => {
-                const isVoted = voteState.user_vote === m.id;
-                const isRightCol = idx % 3 === 2;
-                const showImg = Boolean(m.image) && hoveredMomentId === m.id;
-                return (
-                  <div
-                    key={m.id}
-                    onMouseEnter={() => m.image && setHoveredMomentId(m.id)}
-                    onMouseLeave={() => setHoveredMomentId(null)}
-                    onClick={() => m.image && setZoomedMoment({ title: m.title, image: m.image })}
-                    className={`relative flex flex-col justify-between border-2 p-2.5 transition-colors ${
-                      m.image ? "cursor-pointer" : ""
-                    } ${
-                      isVoted
-                        ? "border-[#ea580c] bg-[#fff7ed]"
-                        : "border-[#cbbd99] bg-[#fbf7ec] hover:border-[#f97316]"
-                    }`}
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-1.5">
-                        <span className="border border-[#9a3412] bg-[#f97316] px-1.5 py-0.5 font-pixel text-[6px] text-white">
-                          #{idx + 1} · {m.date}
-                        </span>
-                        <span className="font-mono text-[10px] font-bold text-[#c2410c]">
-                          vs {m.opponent}
-                        </span>
-                      </div>
-                      <h4 className="mt-1.5 text-xs font-extrabold leading-snug text-[#1f241c]">
-                        {m.title}
-                      </h4>
-                      <p className="mt-1 text-[11px] leading-snug text-[#332d21]">{m.highlight}</p>
-                      {m.image && (
-                        <p className="mt-1 font-mono text-[10px] font-bold text-[#9a3412] lg:hidden">
-                          📷 Tap card to view photo
-                        </p>
-                      )}
-                    </div>
-                    {renderVoteControl(year, m.id, voteState)}
-
-                    {showImg && (
-                      <div
-                        className={`pointer-events-none absolute z-40 hidden w-64 border-4 border-[#5b3d1e] bg-[#f4edd8] p-1.5 shadow-2xl lg:block ${
-                          idx < 3 ? "top-0" : "bottom-0"
-                        } ${isRightCol ? "right-full mr-2.5" : "left-full ml-2.5"}`}
-                      >
-                        <img
-                          src={m.image}
-                          alt={m.title}
-                          className="max-h-52 w-full bg-white object-contain"
-                        />
-                        <p className="mt-1 truncate px-1 font-mono text-[10px] font-bold text-[#9a3412]">
-                          {m.title}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+        {/* Interactive Chart Carousel + 5x4 Question Grid */}
+        {renderSideBySideExplorer(
+          entry.stats,
+          activeStat,
+          (id) => setSelectedStatByYear((prev) => ({ ...prev, [year]: id })),
+          `${year} STATS`
         )}
       </div>
     );
@@ -672,149 +513,51 @@ export const SrhVaultModal: React.FC<SrhVaultModalProps> = ({ reducedMotion, onC
 
   const renderHistoricTab = () => {
     const h = VAULT_DATA.kpis_historical;
-    const voteState = votesByCat.historic;
     const activeHistStat =
       VAULT_DATA.stats_historical.find((s) => s.id === selectedHistStatId) ??
       VAULT_DATA.stats_historical[0];
 
     return (
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#cbbd99] pb-2.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setHistoricSubTab("stats")}
-              className={`min-h-[36px] border-2 px-2.5 py-1.5 font-pixel text-[7px] transition-all sm:px-4 sm:text-[8px] ${
-                historicSubTab === "stats"
-                  ? "border-[#9a3412] bg-[#f97316] text-white shadow-sm"
-                  : "border-[#5b3d1e] bg-white text-[#1f241c] hover:bg-[#ffedd5]"
-              }`}
-            >
-              📊 Historical Stats
-            </button>
-            <button
-              type="button"
-              onClick={() => setHistoricSubTab("moments")}
-              className={`min-h-[36px] border-2 px-2.5 py-1.5 font-pixel text-[7px] transition-all sm:px-4 sm:text-[8px] ${
-                historicSubTab === "moments"
-                  ? "border-[#854d0e] bg-[#facc15] text-[#422006] shadow-sm"
-                  : "border-[#ca8a04] bg-[#fef9c3] text-[#713f12] hover:bg-[#fde047]"
-              }`}
-            >
-              ★ Historic Moments ({VAULT_DATA.moments_historic.length})
-            </button>
+      <div className="space-y-2.5">
+        {/* Compact Historical Top Summary + Top Batter & Top Bowler */}
+        <div className="grid grid-cols-2 gap-2 border-2 border-[#cbbd99] bg-white p-2.5 sm:grid-cols-3 lg:grid-cols-5">
+          <div>
+            <div className="font-pixel text-[6px] text-[#9a3412]">2024–26 RECORD</div>
+            <div className="mt-0.5 font-mono text-sm font-extrabold text-[#1f241c]">
+              {h.wins}/{h.matches} Wins
+            </div>
           </div>
-          {historicSubTab === "moments" && voteState.user_vote !== null && (
-            <span className="border-2 border-[#9a3412] bg-[#ffedd5] px-2.5 py-1 font-mono text-xs font-bold text-[#9a3412]">
-              {voteState.total_votes} Global {voteState.total_votes === 1 ? "Vote" : "Votes"}
-            </span>
-          )}
+          <div>
+            <div className="font-pixel text-[6px] text-[#9a3412]">HIGHEST TOTAL</div>
+            <div className="mt-0.5 font-mono text-sm font-extrabold text-[#1f241c]">
+              {h.highest_total}
+            </div>
+          </div>
+          <div>
+            <div className="font-pixel text-[6px] text-[#9a3412]">ERA HIGHLIGHT</div>
+            <div className="mt-0.5 font-mono text-xs font-bold text-[#9a3412]">
+              2016 Champions · 2024 Final
+            </div>
+          </div>
+          <div>
+            <div className="font-pixel text-[6px] text-[#265917]">TOP BATTER (24–26)</div>
+            <div className="mt-0.5 font-mono text-xs font-extrabold text-[#1f241c]">
+              {shortPlayerName(h.top_batter.name)} ({h.top_batter.runs})
+            </div>
+          </div>
+          <div>
+            <div className="font-pixel text-[6px] text-[#265917]">TOP BOWLER (24–26)</div>
+            <div className="mt-0.5 font-mono text-xs font-extrabold text-[#1f241c]">
+              {shortPlayerName(h.top_bowler.name)} ({h.top_bowler.wickets}w)
+            </div>
+          </div>
         </div>
 
-        {historicSubTab === "stats" ? (
-          <div className="space-y-2.5">
-            {/* Compact Historical Top Summary + Top Batter & Top Bowler */}
-            <div className="grid grid-cols-2 gap-2 border-2 border-[#cbbd99] bg-white p-2.5 sm:grid-cols-3 lg:grid-cols-5">
-              <div>
-                <div className="font-pixel text-[6px] text-[#9a3412]">2024–26 RECORD</div>
-                <div className="mt-0.5 font-mono text-sm font-extrabold text-[#1f241c]">
-                  {h.wins}/{h.matches} Wins
-                </div>
-              </div>
-              <div>
-                <div className="font-pixel text-[6px] text-[#9a3412]">HIGHEST TOTAL</div>
-                <div className="mt-0.5 font-mono text-sm font-extrabold text-[#1f241c]">
-                  {h.highest_total}
-                </div>
-              </div>
-              <div>
-                <div className="font-pixel text-[6px] text-[#9a3412]">ERA HIGHLIGHT</div>
-                <div className="mt-0.5 font-mono text-xs font-bold text-[#9a3412]">
-                  2016 Champions · 2024 Final
-                </div>
-              </div>
-              <div>
-                <div className="font-pixel text-[6px] text-[#265917]">TOP BATTER (24–26)</div>
-                <div className="mt-0.5 font-mono text-xs font-extrabold text-[#1f241c]">
-                  {shortPlayerName(h.top_batter.name)} ({h.top_batter.runs})
-                </div>
-              </div>
-              <div>
-                <div className="font-pixel text-[6px] text-[#265917]">TOP BOWLER (24–26)</div>
-                <div className="mt-0.5 font-mono text-xs font-extrabold text-[#1f241c]">
-                  {shortPlayerName(h.top_bowler.name)} ({h.top_bowler.wickets}w)
-                </div>
-              </div>
-            </div>
-
-            {renderSideBySideExplorer(
-              VAULT_DATA.stats_historical,
-              activeHistStat,
-              setSelectedHistStatId,
-              "HISTORICAL STATS"
-            )}
-          </div>
-        ) : (
-          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-            {VAULT_DATA.moments_historic.map((m: SrhMomentHistoric, idx: number) => {
-              const isVoted = voteState.user_vote === m.id;
-              const isRightCol = idx % 3 === 2;
-              const showImg = Boolean(m.image) && hoveredMomentId === m.id;
-              return (
-                <div
-                  key={m.id}
-                  onMouseEnter={() => m.image && setHoveredMomentId(m.id)}
-                  onMouseLeave={() => setHoveredMomentId(null)}
-                  onClick={() => m.image && setZoomedMoment({ title: m.title, image: m.image })}
-                  className={`relative flex flex-col justify-between border-2 p-2.5 transition-colors ${
-                    m.image ? "cursor-pointer" : ""
-                  } ${
-                    isVoted
-                      ? "border-[#ea580c] bg-[#fff7ed]"
-                      : "border-[#cbbd99] bg-[#fbf7ec] hover:border-[#f97316]"
-                  }`}
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-1.5">
-                      <span className="border border-[#9a3412] bg-[#f97316] px-1.5 py-0.5 font-pixel text-[6px] text-white">
-                        {m.year}
-                      </span>
-                      <span className="border border-[#cbbd99] bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#9a3412]">
-                        {m.tag}
-                      </span>
-                    </div>
-                    <h4 className="mt-1.5 text-xs font-extrabold leading-snug text-[#1f241c]">
-                      {m.title}
-                    </h4>
-                    <p className="mt-1 text-[11px] leading-snug text-[#332d21]">{m.highlight}</p>
-                    {m.image && (
-                      <p className="mt-1 font-mono text-[10px] font-bold text-[#9a3412] lg:hidden">
-                        📷 Tap card to view photo
-                      </p>
-                    )}
-                  </div>
-                  {renderVoteControl("historic", m.id, voteState)}
-
-                  {showImg && (
-                    <div
-                      className={`pointer-events-none absolute z-40 hidden w-64 border-4 border-[#5b3d1e] bg-[#f4edd8] p-1.5 shadow-2xl lg:block ${
-                        idx < 3 ? "top-0" : "bottom-0"
-                      } ${isRightCol ? "right-full mr-2.5" : "left-full ml-2.5"}`}
-                    >
-                      <img
-                        src={m.image ?? undefined}
-                        alt={m.title}
-                        className="max-h-52 w-full bg-white object-contain"
-                      />
-                      <p className="mt-1 truncate px-1 font-mono text-[10px] font-bold text-[#9a3412]">
-                        {m.title}
-                      </p>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+        {renderSideBySideExplorer(
+          VAULT_DATA.stats_historical,
+          activeHistStat,
+          setSelectedHistStatId,
+          "HISTORICAL STATS"
         )}
       </div>
     );
@@ -901,8 +644,12 @@ export const SrhVaultModal: React.FC<SrhVaultModalProps> = ({ reducedMotion, onC
             })}
           </nav>
 
-          {/* Full-Width Content Body */}
-          <main className="srh-scroll min-h-0 flex-1 overflow-y-auto p-2.5 sm:p-3.5 lg:p-4">
+          {/* Full-Width Content Body (scrollable on 2027 Squad/Auctions; zero-scroll on 2026/2025/2024/Historic desktop) */}
+          <main
+            className={`srh-scroll min-h-0 flex-1 overflow-y-auto p-2 sm:p-2.5 lg:p-3 ${
+              yearTab === "2027" ? "" : "lg:overflow-y-visible"
+            }`}
+          >
             {yearTab === "2027" && render2027Tab()}
             {(yearTab === "2026" || yearTab === "2025" || yearTab === "2024") &&
               renderSeasonTab(yearTab)}
@@ -953,43 +700,6 @@ export const SrhVaultModal: React.FC<SrhVaultModalProps> = ({ reducedMotion, onC
             <p className="mt-2.5 border-l-4 border-[#f97316] bg-white px-3 py-2 text-xs text-[#1f241c]">
               {zoomedChart.insight}
             </p>
-          </div>
-        </div>
-      )}
-
-      {/* Mobile Tap-to-View Moment Photo Lightbox */}
-      {zoomedMoment && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={zoomedMoment.title}
-          onClick={(e) => {
-            e.stopPropagation();
-            setZoomedMoment(null);
-          }}
-          className="fixed inset-0 z-[65] flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="max-h-[calc(100dvh-1.5rem)] w-full max-w-md overflow-y-auto border-4 border-[#5b3d1e] bg-[#f4edd8] p-3 shadow-2xl"
-          >
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <p className="min-w-0 flex-1 font-mono text-xs font-extrabold text-[#9a3412]">
-                {zoomedMoment.title}
-              </p>
-              <button
-                type="button"
-                onClick={() => setZoomedMoment(null)}
-                className="min-h-[36px] shrink-0 border-2 border-[#574b35] bg-[#e6dcc0] px-2.5 py-1 font-pixel text-[8px] text-[#1f241c]"
-              >
-                ✕
-              </button>
-            </div>
-            <img
-              src={zoomedMoment.image}
-              alt={zoomedMoment.title}
-              className="max-h-[65dvh] w-full border-2 border-[#cbbd99] bg-white object-contain"
-            />
           </div>
         </div>
       )}

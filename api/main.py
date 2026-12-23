@@ -749,9 +749,21 @@ def admin_dashboard(key: str = Query(...)):
   <table><tr><th>Mode</th><th>Player</th><th>Best Points</th><th>Time (ms)</th><th>Updated (UTC)</th></tr>
   {rows_html(data['umpire'], ['mode', 'player_name', 'best_points', 'best_time_ms', 'updated_at'])}</table>
 
-  <h2>SRH Moment Votes</h2>
-  <table><tr><th>Category</th><th>Moment ID</th><th>Votes</th></tr>
-  {rows_html(data['moment_votes'], ['category', 'moment_id', 'votes'])}</table>
+  <h2>2026 Best Moments Votes</h2>
+  <table><tr><th>Moment</th><th>Votes</th><th>Share</th><th>Leader</th></tr>
+  {rows_html(data.get('moments_by_category', {}).get('2026', []), ['title', 'votes', 'percentage', 'status'])}</table>
+
+  <h2>2025 Best Moments Votes</h2>
+  <table><tr><th>Moment</th><th>Votes</th><th>Share</th><th>Leader</th></tr>
+  {rows_html(data.get('moments_by_category', {}).get('2025', []), ['title', 'votes', 'percentage', 'status'])}</table>
+
+  <h2>2024 Best Moments Votes</h2>
+  <table><tr><th>Moment</th><th>Votes</th><th>Share</th><th>Leader</th></tr>
+  {rows_html(data.get('moments_by_category', {}).get('2024', []), ['title', 'votes', 'percentage', 'status'])}</table>
+
+  <h2>2013–2026 Historic Moments Votes</h2>
+  <table><tr><th>Moment</th><th>Votes</th><th>Share</th><th>Leader</th></tr>
+  {rows_html(data.get('moments_by_category', {}).get('historic', []), ['title', 'votes', 'percentage', 'status'])}</table>
 </body>
 </html>"""
     return HTMLResponse(content=html)

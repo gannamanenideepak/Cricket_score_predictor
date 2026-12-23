@@ -12,6 +12,7 @@ let srhThemeBuffer: AudioBuffer | null = null;
 let srhThemeLoading: Promise<AudioBuffer | null> | null = null;
 
 let bgAudio: HTMLAudioElement | null = null;
+let bgMediaSource: MediaElementAudioSourceNode | null = null;
 let bgEnabled = false;
 let bgPausedForBall = false;
 let bgResumeTimer: number | null = null;
@@ -22,7 +23,75 @@ let ambientLfo: OscillatorNode | null = null;
 let ambientGain: GainNode | null = null;
 
 const BG_MUSIC_VOLUME = 0.16;
-const CROWD_BED_GAIN = 0.055;
+const CROWD_BED_GAIN = 0.095;
+
+function createStadiumImpulse(ctx: AudioContext, durationSec = 2.2): AudioBuffer {
+  const rate = ctx.sampleRate;
+  const length = Math.floor(rate * durationSec);
+  const preDelaySamples = Math.floor(rate * 0.042); // 42ms open-air stadium bowl pre-delay
+  const impulse = ctx.createBuffer(2, length, rate);
+
+  for (let ch = 0; ch < 2; ch++) {
+    const data = impulse.getChannelData(ch);
+    for (let i = preDelaySamples; i < length; i++) {
+      const t = (i - preDelaySamples) / (length - preDelaySamples);
+      const decay = Math.pow(1 - t, 2.6);
+      data[i] = (Math.random() * 2 - 1) * decay * 0.65;
+    }
+  }
+  return impulse;
+}
+
+function attachStadiumPaChain(ctx: AudioContext, audio: HTMLAudioElement): void {
+  if (bgMediaSource || ctx.state !== "running") return;
+  try {
+    bgMediaSource = ctx.createMediaElementSource(audio);
+    audio.volume = 1.0;
+
+    // 1. Stadium PA Horn Speaker EQ (rolls off sub-bass & ear-level highs, bumps midrange horn)
+    const hp = ctx.createBiquadFilter();
+    hp.type = "highpass";
+    hp.frequency.value = 240;
+
+    const hornPresence = ctx.createBiquadFilter();
+    hornPresence.type = "peaking";
+    hornPresence.frequency.value = 1400;
+    hornPresence.Q.value = 1.1;
+    hornPresence.gain.value = 3.5;
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = 3400;
+
+    bgMediaSource.connect(hp);
+    hp.connect(hornPresence);
+    hornPresence.connect(lp);
+
+    // 2. Wet-Heavy Distance Mix: quiet dry + loud open-air Convolver Reverb + 140ms opposite-stand slapback
+    const dryGain = ctx.createGain();
+    dryGain.gain.value = 0.06;
+    lp.connect(dryGain);
+    dryGain.connect(ctx.destination);
+
+    const convolver = ctx.createConvolver();
+    convolver.buffer = createStadiumImpulse(ctx, 2.2);
+    const wetGain = ctx.createGain();
+    wetGain.gain.value = 0.16;
+    lp.connect(convolver);
+    convolver.connect(wetGain);
+    wetGain.connect(ctx.destination);
+
+    const slapDelay = ctx.createDelay(0.5);
+    slapDelay.delayTime.value = 0.14;
+    const slapGain = ctx.createGain();
+    slapGain.gain.value = 0.065;
+    lp.connect(slapDelay);
+    slapDelay.connect(slapGain);
+    slapGain.connect(ctx.destination);
+  } catch {
+    audio.volume = BG_MUSIC_VOLUME;
+  }
+}
 
 function ensureBgAudio(): HTMLAudioElement | null {
   if (typeof window === "undefined") return null;
@@ -39,6 +108,9 @@ function ensureBgAudio(): HTMLAudioElement | null {
         }
       }
     });
+  }
+  if (audioCtx && audioCtx.state === "running") {
+    attachStadiumPaChain(audioCtx, bgAudio);
   }
   return bgAudio;
 }
@@ -130,7 +202,10 @@ function bindGestureUnlock(): void {
     const ctx = getCtx();
     const ctxPromise = ctx
       ? ctx.resume().then(() => {
-          if (bgEnabled) startCrowdBed(ctx);
+          if (bgEnabled) {
+            startCrowdBed(ctx);
+            if (bgAudio) attachStadiumPaChain(ctx, bgAudio);
+          }
         })
       : Promise.resolve();
 

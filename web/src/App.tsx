@@ -36,6 +36,7 @@ import { AnalyticsModal } from "./components/AnalyticsModal";
 import { ThirdUmpireMode, UmpireModeType } from "./components/ThirdUmpireMode";
 import { RealCricketMode } from "./components/RealCricketMode";
 import { SrhVaultModal } from "./components/SrhVaultModal";
+import { SrhFanVoteModal } from "./components/SrhFanVoteModal";
 import {
   pauseBgMusic,
   playBatCrack,
@@ -191,7 +192,7 @@ const TUTORIAL_STEPS: Array<{
   line1: string;
   line2: string;
   cardClass: string;
-  arrow?: "left" | "down-center" | "down-right";
+  arrow?: "left" | "down-center" | "down-right" | "up-center";
 }> = [
   {
     focus: "pitch",
@@ -233,10 +234,19 @@ const TUTORIAL_STEPS: Array<{
   },
   {
     focus: "dugout",
-    title: "6. SRH DUGOUT VAULT",
-    line1: "Click the glowing SRH Dugout (or SRH Fan? at top-right) to explore 2024–2027 SRH stats & auction buys.",
-    line2: "Vote on iconic Sunrisers moments and see live global fan results!",
-    cardClass: "left-3 top-28 sm:top-auto sm:left-4 sm:bottom-24 lg:left-6 lg:bottom-24",
+    title: "6. SRH STATS (DUGOUT)",
+    line1: "Click the glowing SRH Dugout (or SRH Stats at top-right) to explore the 2027 squad & 2024–2026 stats.",
+    line2: "Browse all interactive analytics charts in the 3s LinkedIn-style carousel!",
+    cardClass: "left-1/2 top-44 -translate-x-1/2",
+    arrow: "up-center",
+  },
+  {
+    focus: "fan_stand",
+    title: "7. SRH FAN STAND (VOTE)",
+    line1: "Click SRH Fan? at top-right or click the glowing Orange Army Fan Stand in the audience.",
+    line2: "Vote for your favorite SRH moment in every year and see live fan poll leaders!",
+    cardClass: "left-1/2 top-44 -translate-x-1/2",
+    arrow: "up-center",
   },
 ];
 
@@ -297,6 +307,9 @@ export default function App() {
   const [umpireInitialMode, setUmpireInitialMode] = useState<UmpireModeType>("combined");
   const [realCricketOpen, setRealCricketOpen] = useState<boolean>(false);
   const [gamesMenuOpen, setGamesMenuOpen] = useState<boolean>(false);
+  const [srhFanVoteOpen, setSrhFanVoteOpen] = useState<boolean>(false);
+  const [fanStandHovered, setFanStandHovered] = useState<boolean>(false);
+  const [fanStandScreenPos, setFanStandScreenPos] = useState<{ x: number; y: number } | null>(null);
   const [tutorialStep, setTutorialStep] = useState<number | null>(null);
   const [isMobilePortrait, setIsMobilePortrait] = useState<boolean>(false);
   const [portraitDismissed, setPortraitDismissed] = useState<boolean>(false);
@@ -548,7 +561,8 @@ export default function App() {
     !umpireOpen &&
     !realCricketOpen &&
     !gamesMenuOpen &&
-    !srhVaultOpen;
+    !srhVaultOpen &&
+    !srhFanVoteOpen;
 
   useEffect(() => {
     try {
@@ -1060,7 +1074,7 @@ export default function App() {
         reducedMotion={reducedMotion}
         overs={input.overs}
         format={format}
-        vaultOpen={srhVaultOpen}
+        vaultOpen={srhVaultOpen || srhFanVoteOpen}
         onEnterStadium={handleEnterStadium}
         onOrbitActiveChange={setIsOrbiting}
         onBallHit={handleBallHit}
@@ -1070,13 +1084,16 @@ export default function App() {
         onDugoutHover={setDugoutHovered}
         onDugoutScreenPos={setDugoutScreenPos}
         onDugoutClick={() => setSrhVaultOpen(true)}
+        onFanStandHover={setFanStandHovered}
+        onFanStandScreenPos={setFanStandScreenPos}
+        onFanStandClick={() => setSrhFanVoteOpen(true)}
         onHotspotChange={handleHotspotChange}
         onHotspotClick={handleHotspotLaunch}
       />
 
       {/* SRH DUGOUT HOVER TOOLTIP (Projected just below the SRH dugout, Minecraft Wooden-Cream + SRH Orange) */}
       <AnimatePresence>
-        {dugoutHovered && !srhVaultOpen && dugoutScreenPos && (() => {
+        {dugoutHovered && !srhVaultOpen && !srhFanVoteOpen && dugoutScreenPos && (() => {
           const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
           const vh = typeof window !== "undefined" ? window.innerHeight : 720;
           const halfW = Math.min(190, Math.max(120, vw / 2 - 12));
@@ -1094,13 +1111,46 @@ export default function App() {
                 setDugoutHovered(false);
                 setSrhVaultOpen(true);
               }}
-              className="pointer-events-auto fixed z-40 w-max max-w-[calc(100vw-24px)] -translate-x-1/2 cursor-pointer border-4 border-[#5b3d1e] bg-[#f4edd8]/95 px-4 py-2.5 text-center shadow-[0_14px_40px_rgba(0,0,0,0.65)] hover:bg-[#fffdf5]"
+              className="pointer-events-auto fixed z-40 w-max max-w-[175px] -translate-x-1/2 cursor-pointer border-2 border-[#5b3d1e] bg-[#f4edd8]/95 px-2.5 py-1 text-center shadow-[0_8px_24px_rgba(0,0,0,0.6)] hover:bg-[#fffdf5]"
             >
-              <p className="font-pixel text-[10px] text-[#c2410c] sm:text-xs">
+              <p className="font-pixel text-[8px] text-[#c2410c]">
                 ★ SRH DUGOUT
               </p>
-              <p className="mt-1 font-mono text-xs font-bold text-[#1f241c]">
-                Click to enter the SRH Vault (2026 &amp; Historic Stats)
+              <p className="mt-0.5 font-mono text-[10px] font-bold text-[#1f241c]">
+                Click for SRH Stats
+              </p>
+            </motion.div>
+          );
+        })()}
+      </AnimatePresence>
+
+      {/* ORANGE ARMY FAN STAND HOVER TOOLTIP */}
+      <AnimatePresence>
+        {fanStandHovered && !srhVaultOpen && !srhFanVoteOpen && fanStandScreenPos && (() => {
+          const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
+          const vh = typeof window !== "undefined" ? window.innerHeight : 720;
+          const halfW = Math.min(190, Math.max(120, vw / 2 - 12));
+          const clampedX = Math.max(halfW, Math.min(vw - halfW, fanStandScreenPos.x));
+          const clampedY = Math.max(64, Math.min(vh - 96, fanStandScreenPos.y + 10));
+          return (
+            <motion.div
+              key="srh-fan-stand-tooltip"
+              initial={reducedMotion ? false : { opacity: 0, scale: 0.92 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.92 }}
+              transition={{ duration: reducedMotion ? 0 : 0.16 }}
+              style={{ left: `${clampedX}px`, top: `${clampedY}px` }}
+              onClick={() => {
+                setFanStandHovered(false);
+                setSrhFanVoteOpen(true);
+              }}
+              className="pointer-events-auto fixed z-40 w-max max-w-[185px] -translate-x-1/2 cursor-pointer border-2 border-[#facc15] bg-[#1f241c]/95 px-2.5 py-1 text-center shadow-[0_8px_24px_rgba(0,0,0,0.7)] hover:bg-[#2a3126]"
+            >
+              <p className="font-pixel text-[8px] text-[#facc15]">
+                ★ ORANGE ARMY FANS
+              </p>
+              <p className="mt-0.5 font-mono text-[10px] font-bold text-[#fed7aa]">
+                Vote Best Moment!
               </p>
             </motion.div>
           );
@@ -1292,9 +1342,19 @@ export default function App() {
             <button
               type="button"
               onClick={() => sceneRef.current?.focusDugout()}
-              title="Focus camera on the SRH Dugout"
-              className={`flex h-6 items-center justify-center border-2 border-orange-400 bg-orange-950/90 px-1.5 font-pixel text-[6px] text-orange-200 shadow-[0_2px_0_#431407] backdrop-blur-md hover:bg-orange-900 focus:outline-none focus:ring-2 focus:ring-orange-400 lg:h-8 lg:px-2.5 lg:text-[7px] ${
+              title="Focus camera on the SRH Dugout (2027 Squad & Stats)"
+              className={`flex h-6 items-center justify-center border-2 border-emerald-400 bg-emerald-950/90 px-1.5 font-pixel text-[6px] text-emerald-200 shadow-[0_2px_0_#052e16] backdrop-blur-md hover:bg-emerald-900 focus:outline-none focus:ring-2 focus:ring-emerald-400 lg:h-8 lg:px-2.5 lg:text-[7px] ${
                 tutorialStep === 5 ? "ring-2 ring-yellow-300 animate-pulse" : ""
+              }`}
+            >
+              SRH Stats
+            </button>
+            <button
+              type="button"
+              onClick={() => sceneRef.current?.focusFanStand()}
+              title="Focus camera on the Orange Army Fan Stand to vote for best moments"
+              className={`flex h-6 items-center justify-center border-2 border-orange-400 bg-orange-950/90 px-1.5 font-pixel text-[6px] text-orange-200 shadow-[0_2px_0_#431407] backdrop-blur-md hover:bg-orange-900 focus:outline-none focus:ring-2 focus:ring-orange-400 lg:h-8 lg:px-2.5 lg:text-[7px] ${
+                tutorialStep === 6 ? "ring-2 ring-yellow-300 animate-pulse" : ""
               }`}
             >
               SRH Fan?
@@ -1994,6 +2054,27 @@ export default function App() {
       <AnimatePresence>
         {tutorialStep !== null && !srhVaultOpen && !umpireOpen && !realCricketOpen && (() => {
           const step = TUTORIAL_STEPS[tutorialStep];
+          const anchorPos =
+            step.focus === "dugout"
+              ? dugoutScreenPos
+              : step.focus === "fan_stand"
+                ? fanStandScreenPos
+                : null;
+          const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
+          const vh = typeof window !== "undefined" ? window.innerHeight : 720;
+          const isAnchoredSide = Boolean(anchorPos);
+          const placeOnLeft = anchorPos ? anchorPos.x > vw * 0.52 : false;
+          const dynamicStyle = anchorPos
+            ? placeOnLeft
+              ? ({
+                  right: `${Math.max(16, vw - anchorPos.x + 100)}px`,
+                  top: `${Math.max(88, Math.min(vh - 230, anchorPos.y - 16))}px`,
+                } as const)
+              : ({
+                  left: `${Math.min(vw - 320, Math.max(16, anchorPos.x + 100))}px`,
+                  top: `${Math.max(88, Math.min(vh - 230, anchorPos.y - 16))}px`,
+                } as const)
+            : undefined;
           return (
           <motion.div
             key={`tutorial-step-${tutorialStep}`}
@@ -2001,10 +2082,13 @@ export default function App() {
             animate={{ opacity: 1, scale: 1 }}
             exit={reducedMotion ? undefined : { opacity: 0, scale: 0.95 }}
             transition={{ duration: reducedMotion ? 0 : 0.2 }}
-            className={`pointer-events-auto fixed z-40 w-[76vw] max-w-[250px] border-[3px] border-[#5b3d1e] bg-[#f4edd8] p-2 text-[#2b1d0e] shadow-[inset_2px_2px_0_#fffdf5,0_6px_0_#3e2412] lg:max-w-sm lg:border-4 lg:p-3.5 ${step.cardClass}`}
+            style={dynamicStyle}
+            className={`pointer-events-auto fixed z-40 w-[76vw] max-w-[250px] border-[3px] border-[#5b3d1e] bg-[#f4edd8] p-2 text-[#2b1d0e] shadow-[inset_2px_2px_0_#fffdf5,0_6px_0_#3e2412] lg:max-w-sm lg:border-4 lg:p-3.5 ${
+              dynamicStyle ? "" : step.cardClass
+            }`}
           >
-            {/* Left-pointing arrow toward Simulator */}
-            {step.arrow === "left" && (
+            {/* Left-pointing arrow (Simulator or anchored right of Dugout/Fan Stand) */}
+            {(step.arrow === "left" || (isAnchoredSide && !placeOnLeft)) && (
               <>
                 <span
                   aria-hidden="true"
@@ -2013,6 +2097,20 @@ export default function App() {
                 <span
                   aria-hidden="true"
                   className="hidden sm:block absolute -left-[7px] top-[22px] h-0 w-0 border-b-[7px] border-r-[8px] border-t-[7px] border-b-transparent border-r-[#f4edd8] border-t-transparent"
+                />
+              </>
+            )}
+
+            {/* Right-pointing arrow (when anchored left of Dugout/Fan Stand) */}
+            {isAnchoredSide && placeOnLeft && (
+              <>
+                <span
+                  aria-hidden="true"
+                  className="hidden sm:block absolute -right-[12px] top-5 h-0 w-0 border-b-[9px] border-l-[10px] border-t-[9px] border-b-transparent border-l-[#5b3d1e] border-t-transparent"
+                />
+                <span
+                  aria-hidden="true"
+                  className="hidden sm:block absolute -right-[7px] top-[22px] h-0 w-0 border-b-[7px] border-l-[8px] border-t-[7px] border-b-transparent border-l-[#f4edd8] border-t-transparent"
                 />
               </>
             )}
@@ -2245,12 +2343,22 @@ export default function App() {
         />
       )}
 
-      {/* FIERY SRH EAGLE VAULT */}
+      {/* FIERY SRH EAGLE VAULT (STATS ONLY) */}
       <AnimatePresence>
         {srhVaultOpen && (
           <SrhVaultModal
             reducedMotion={reducedMotion}
             onClose={() => setSrhVaultOpen(false)}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* ORANGE ARMY FAN STAND VOTING MODAL */}
+      <AnimatePresence>
+        {srhFanVoteOpen && (
+          <SrhFanVoteModal
+            reducedMotion={reducedMotion}
+            onClose={() => setSrhFanVoteOpen(false)}
           />
         )}
       </AnimatePresence>

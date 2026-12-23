@@ -39,7 +39,8 @@ export type TutorialFocusTarget =
   | "guess"
   | "batsman"
   | "umpire"
-  | "dugout";
+  | "dugout"
+  | "fan_stand";
 
 export interface StadiumSceneHandle {
   updateScore: (state: ScoreboardState) => void;
@@ -51,6 +52,7 @@ export interface StadiumSceneHandle {
   ) => number;
   resetCamera: () => void;
   focusDugout: () => void;
+  focusFanStand: () => void;
   setTutorialFocus: (target: TutorialFocusTarget | null) => void;
   enterBirdsEye: () => void;
   exitBirdsEye: () => void;
@@ -74,6 +76,9 @@ interface StadiumScene3DProps {
   onDugoutHover?: (hovered: boolean) => void;
   onDugoutScreenPos?: (pos: { x: number; y: number } | null) => void;
   onDugoutClick?: () => void;
+  onFanStandHover?: (hovered: boolean) => void;
+  onFanStandScreenPos?: (pos: { x: number; y: number } | null) => void;
+  onFanStandClick?: () => void;
   onHotspotChange?: (hotspot: { kind: StadiumHotspotKind; x: number; y: number } | null) => void;
   onHotspotClick?: (kind: StadiumHotspotKind) => void;
 }
@@ -97,6 +102,9 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
       onDugoutHover,
       onDugoutScreenPos,
       onDugoutClick,
+      onFanStandHover,
+      onFanStandScreenPos,
+      onFanStandClick,
       onHotspotChange,
       onHotspotClick,
     },
@@ -119,6 +127,9 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
     const onDugoutHoverRef = useRef(onDugoutHover);
     const onDugoutScreenPosRef = useRef(onDugoutScreenPos);
     const onDugoutClickRef = useRef(onDugoutClick);
+    const onFanStandHoverRef = useRef(onFanStandHover);
+    const onFanStandScreenPosRef = useRef(onFanStandScreenPos);
+    const onFanStandClickRef = useRef(onFanStandClick);
     const onHotspotChangeRef = useRef(onHotspotChange);
     const onHotspotClickRef = useRef(onHotspotClick);
 
@@ -138,6 +149,9 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
     onDugoutHoverRef.current = onDugoutHover;
     onDugoutScreenPosRef.current = onDugoutScreenPos;
     onDugoutClickRef.current = onDugoutClick;
+    onFanStandHoverRef.current = onFanStandHover;
+    onFanStandScreenPosRef.current = onFanStandScreenPos;
+    onFanStandClickRef.current = onFanStandClick;
     onHotspotChangeRef.current = onHotspotChange;
     onHotspotClickRef.current = onHotspotClick;
 
@@ -151,6 +165,7 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
       ) => number;
       resetCamera: () => void;
       focusDugout: () => void;
+      focusFanStand: () => void;
       setTutorialFocus: (target: TutorialFocusTarget | null) => void;
       enterBirdsEye: () => void;
       exitBirdsEye: () => void;
@@ -164,6 +179,7 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
         apiRef.current?.triggerReview(side, lbwEval, onFieldOut) ?? 3400,
       resetCamera: () => apiRef.current?.resetCamera(),
       focusDugout: () => apiRef.current?.focusDugout(),
+      focusFanStand: () => apiRef.current?.focusFanStand(),
       setTutorialFocus: (target) => apiRef.current?.setTutorialFocus(target),
       enterBirdsEye: () => apiRef.current?.enterBirdsEye(),
       exitBirdsEye: () => apiRef.current?.exitBirdsEye(),
@@ -613,11 +629,15 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
       const raycaster = new THREE.Raycaster();
       const pointerNdc = new THREE.Vector2();
       const dugoutAnchorVec = new THREE.Vector3();
+      const fanStandAnchorVec = new THREE.Vector3();
       const hotspotAnchorVec = new THREE.Vector3();
       let dugoutHovered = false;
       let dugoutSpotlight = false;
+      let fanStandHovered = false;
+      let fanStandSpotlight = false;
       let hotspotSpotlight: StadiumHotspotKind | null = null;
       let lastDugoutScreenPos: { x: number; y: number } | null = null;
+      let lastFanStandScreenPos: { x: number; y: number } | null = null;
       let hoveredHotspot: StadiumHotspotKind | null = null;
       let lastHotspotPos: { kind: StadiumHotspotKind; x: number; y: number } | null = null;
       let pointerDownPos: { x: number; y: number } | null = null;
@@ -659,6 +679,24 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
         }
       };
 
+      const emitFanStandScreenPos = (next: { x: number; y: number } | null) => {
+        if (next === null) {
+          if (lastFanStandScreenPos !== null) {
+            lastFanStandScreenPos = null;
+            onFanStandScreenPosRef.current?.(null);
+          }
+          return;
+        }
+        if (
+          lastFanStandScreenPos === null ||
+          Math.abs(lastFanStandScreenPos.x - next.x) >= 0.5 ||
+          Math.abs(lastFanStandScreenPos.y - next.y) >= 0.5
+        ) {
+          lastFanStandScreenPos = next;
+          onFanStandScreenPosRef.current?.(next);
+        }
+      };
+
       const updatePointerNdc = (clientX: number, clientY: number) => {
         const rect = renderer.domElement.getBoundingClientRect();
         if (rect.width <= 0 || rect.height <= 0) return false;
@@ -673,7 +711,18 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
           onDugoutHoverRef.current?.(dugoutHovered || dugoutSpotlight);
           if (!dugoutHovered && !dugoutSpotlight) emitDugoutScreenPos(null);
         }
-        container.style.cursor = dugoutHovered || hoveredHotspot !== null ? "pointer" : "";
+        container.style.cursor =
+          dugoutHovered || fanStandHovered || hoveredHotspot !== null ? "pointer" : "";
+      };
+
+      const setFanStandHoverState = (hovered: boolean) => {
+        if (hovered !== fanStandHovered) {
+          fanStandHovered = hovered;
+          onFanStandHoverRef.current?.(fanStandHovered || fanStandSpotlight);
+          if (!fanStandHovered && !fanStandSpotlight) emitFanStandScreenPos(null);
+        }
+        container.style.cursor =
+          dugoutHovered || fanStandHovered || hoveredHotspot !== null ? "pointer" : "";
       };
 
       const detectHotspot = (): StadiumHotspotKind | null => {
@@ -691,12 +740,14 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
         if (!updatePointerNdc(e.clientX, e.clientY)) return;
         raycaster.setFromCamera(pointerNdc, camera);
         const dugoutHits = raycaster.intersectObject(stadium.battingDugout, true);
-        const nextHotspot = dugoutHits.length > 0 ? null : detectHotspot();
+        const fanHits = dugoutHits.length > 0 ? [] : raycaster.intersectObject(stadium.fanStand, true);
+        const nextHotspot = dugoutHits.length > 0 || fanHits.length > 0 ? null : detectHotspot();
         if (nextHotspot !== hoveredHotspot) {
           hoveredHotspot = nextHotspot;
           if (!nextHotspot) emitHotspotPos(null);
         }
         setDugoutHoverState(dugoutHits.length > 0);
+        setFanStandHoverState(fanHits.length > 0);
       };
 
       const handlePointerUp = (e: PointerEvent) => {
@@ -712,6 +763,12 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
           onDugoutClickRef.current?.();
           return;
         }
+        const fanHits = raycaster.intersectObject(stadium.fanStand, true);
+        if (fanHits.length > 0) {
+          fanStandSpotlight = false;
+          onFanStandClickRef.current?.();
+          return;
+        }
         const clickedHotspot = detectHotspot();
         if (clickedHotspot) {
           onHotspotClickRef.current?.(clickedHotspot);
@@ -723,6 +780,7 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
         hoveredHotspot = null;
         emitHotspotPos(null);
         setDugoutHoverState(false);
+        setFanStandHoverState(false);
       };
 
       renderer.domElement.addEventListener("pointerdown", handlePointerDown);
@@ -754,13 +812,17 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
         },
         resetCamera: () => {
           dugoutSpotlight = false;
+          fanStandSpotlight = false;
           hotspotSpotlight = null;
           if (!dugoutHovered) onDugoutHoverRef.current?.(false);
+          if (!fanStandHovered) onFanStandHoverRef.current?.(false);
           birdsEyeTransition = null;
           resettingCamera = true;
         },
         focusDugout: () => {
           resettingCamera = false;
+          fanStandSpotlight = false;
+          if (!fanStandHovered) onFanStandHoverRef.current?.(false);
           dugoutSpotlight = true;
           onDugoutHoverRef.current?.(true);
           const dugPos = stadium.battingDugout.position.clone();
@@ -779,9 +841,30 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
             toTarget: new THREE.Vector3(0, 2.5, 0),
           };
         },
+        focusFanStand: () => {
+          resettingCamera = false;
+          dugoutSpotlight = false;
+          if (!dugoutHovered) onDugoutHoverRef.current?.(false);
+          fanStandSpotlight = true;
+          onFanStandHoverRef.current?.(true);
+          const fanPos = stadium.fanStand.position.clone();
+          const oppositeDir = new THREE.Vector3(-fanPos.x, 0, -fanPos.z).normalize();
+          const camPos = oppositeDir.multiplyScalar(26);
+          camPos.y = 22;
+          birdsEyeTransition = {
+            active: true,
+            elapsed: 0,
+            duration: 0.85,
+            fromPos: camera.position.clone(),
+            fromTarget: controls.target.clone(),
+            toPos: camPos,
+            toTarget: new THREE.Vector3(fanPos.x * 0.55, 5.5, fanPos.z * 0.55),
+          };
+        },
         setTutorialFocus: (target) => {
           resettingCamera = false;
           dugoutSpotlight = target === "dugout";
+          fanStandSpotlight = target === "fan_stand";
           hotspotSpotlight =
             target === "batsman"
               ? "batsman"
@@ -789,7 +872,9 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
                 ? "umpire_main"
                 : null;
           onDugoutHoverRef.current?.(dugoutHovered || dugoutSpotlight);
+          onFanStandHoverRef.current?.(fanStandHovered || fanStandSpotlight);
           if (!dugoutHovered && !dugoutSpotlight) emitDugoutScreenPos(null);
+          if (!fanStandHovered && !fanStandSpotlight) emitFanStandScreenPos(null);
 
           let toPos = broadcastPos.clone();
           let toTarget = broadcastTarget.clone();
@@ -815,6 +900,12 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
             toPos = oppositeDir.multiplyScalar(32);
             toPos.y = 24;
             toTarget = new THREE.Vector3(0, 2.5, 0);
+          } else if (target === "fan_stand") {
+            const fanPos = stadium.fanStand.position.clone();
+            const oppositeDir = new THREE.Vector3(-fanPos.x, 0, -fanPos.z).normalize();
+            toPos = oppositeDir.multiplyScalar(26);
+            toPos.y = 22;
+            toTarget = new THREE.Vector3(fanPos.x * 0.55, 5.5, fanPos.z * 0.55);
           }
 
           birdsEyeTransition = {
@@ -1775,8 +1866,10 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
         animateRig(umpireLeg, "idle", elapsed);
 
         const showDugoutGlow = dugoutHovered || dugoutSpotlight;
+        const showFanStandGlow = fanStandHovered || fanStandSpotlight;
         stadium.updateCrowd(elapsed, crowdExcitement, wicketCelebrate);
         stadium.updateDugoutBeacon(elapsed, showDugoutGlow);
+        stadium.updateFanStandBeacon(elapsed, showFanStandGlow);
         stadium.stepStumpPhysics(dt);
         eagleBanner.update(elapsed, dt);
 
@@ -1795,6 +1888,23 @@ export const StadiumScene3D = forwardRef<StadiumSceneHandle, StadiumScene3DProps
           }
         } else {
           emitDugoutScreenPos(null);
+        }
+
+        // Project Orange Army Fan Stand anchor to CSS pixels when hovered/spotlighted
+        if (showFanStandGlow && !vaultOpenRef.current && container.clientWidth > 0 && container.clientHeight > 0) {
+          fanStandAnchorVec.set(0, 2.0, 0);
+          stadium.fanStand.localToWorld(fanStandAnchorVec);
+          fanStandAnchorVec.project(camera);
+          if (fanStandAnchorVec.z <= 1) {
+            emitFanStandScreenPos({
+              x: (fanStandAnchorVec.x * 0.5 + 0.5) * container.clientWidth,
+              y: (-fanStandAnchorVec.y * 0.5 + 0.5) * container.clientHeight,
+            });
+          } else {
+            emitFanStandScreenPos(null);
+          }
+        } else {
+          emitFanStandScreenPos(null);
         }
 
         // Project hovered 3D character (batsman / main umpire / leg umpire) head anchor to CSS pixels
