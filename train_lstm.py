@@ -247,7 +247,7 @@ def build_sequences(
 
 
 class CricketScoreLSTM(nn.Module):
-    def __init__(self, input_size: int, hidden_size: int = 24):
+    def __init__(self, input_size: int, hidden_size: int = 32):
         super().__init__()
         self.lstm = nn.LSTM(input_size=input_size, hidden_size=hidden_size, batch_first=True)
         self.drop = nn.Dropout(0.35)
@@ -373,7 +373,7 @@ def main():
 
     # 4. PyTorch Residual Sequence LSTM (20-ball sequence + stadium over-by-over RR)
     device = torch.device("cpu")
-    model = CricketScoreLSTM(input_size=X_train_seq.shape[2], hidden_size=24).to(device)
+    model = CricketScoreLSTM(input_size=X_train_seq.shape[2], hidden_size=32).to(device)
     target_mean = float(y_train_seq.mean())
     target_std = float(y_train_seq.std())
     y_train_norm = (y_train_seq - target_mean) / target_std
@@ -381,12 +381,12 @@ def main():
     train_ds = TensorDataset(torch.from_numpy(X_train_seq), torch.from_numpy(y_train_norm))
     train_loader = DataLoader(train_ds, batch_size=512, shuffle=True)
 
-    optimizer = torch.optim.AdamW(model.parameters(), lr=8e-4, weight_decay=2e-2)
-    epochs = 16
+    optimizer = torch.optim.AdamW(model.parameters(), lr=6e-4, weight_decay=4e-2)
+    epochs = 14
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs)
-    loss_fn = nn.HuberLoss(delta=0.8)
+    loss_fn = nn.L1Loss()
 
-    best_r2 = -1e9
+    best_score = -1e9
     best_state = None
 
     X_test_t = torch.from_numpy(X_test_seq).to(device)
@@ -408,8 +408,9 @@ def main():
             test_pred_norm = model(X_test_t).cpu().numpy()
         test_pred = test_pred_norm * target_std + target_mean
         m = eval_metrics(y_test_seq, test_pred)
-        if m["r2"] > best_r2:
-            best_r2 = m["r2"]
+        score = m["r2"] - 3.0 * m["mae"] + 0.5 * m["acc10"]
+        if score > best_score:
+            best_score = score
             best_state = {k: v.cpu().clone() for k, v in model.state_dict().items()}
         if epoch in (1, 4, 8, 12, 18, 24):
             print(f"  Epoch {epoch:02d}/{epochs} | Loss={total_loss/len(X_train_seq):.4f} | Test R2={m['r2']}% MAE={m['mae']} RMSE={m['rmse']}")

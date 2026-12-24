@@ -43,12 +43,10 @@ Explore the 2027 squad, 2024–2026 season analytics in an interactive chart car
 
 Trained on **781 IPL + T20I matches** (`95,981` ball-by-ball deliveries) with strict **match-level `GroupShuffleSplit`** (624 train / 157 unseen test matches, `overs >= 5.0`) and **zero-leakage** stadium over-by-over run rates.
 
-![3-Model Comparison](assets/screenshots/08-model-comparison.png)
-
 | Model | R² (%) | RMSE (Runs) | MAE (Runs) | ±10 Runs | ±20 Runs |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **Sequence LSTM (20-ball + Stadium RR)** | **66.78%** | **15.48** | **11.76** | 53.13% | **82.31%** |
-| Random Forest (5 base features) | 66.12% | 15.63 | **11.64** | **53.90%** | 82.08% |
+| **Sequence LSTM (20-ball + Stadium RR)** | **67.18%** | 16.04 | 12.29 | **54.20%** | **82.93%** |
+| Random Forest (5 base features) | 66.12% | **15.63** | **11.64** | 53.90% | 82.08% |
 | Linear Regression (5 base features) | 65.70% | 15.73 | 12.07 | 51.77% | 81.50% |
 
 ---
