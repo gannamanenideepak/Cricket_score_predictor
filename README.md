@@ -1,130 +1,92 @@
+# Crease Master 3D — Uppal Stadium & T20 Score Predictor
 
+An interactive 3D voxel cricket stadium (**Rajiv Gandhi International Stadium, Uppal**) paired with a **Sequence LSTM** first-innings score prediction engine and cricket mini-games.
 
-# Crease Master // Cricket Score Predictor 🏏
+**Live App:** [srh-uppal.vercel.app](https://srh-uppal.vercel.app/) *(Best experienced on desktop Chrome, Safari, or Edge)*
 
-[![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://share.streamlit.io/)
-[![Python 3.9+](https://img.shields.io/badge/Python-3.9+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![Scikit-Learn](https://img.shields.io/badge/scikit--learn-F7931E?logo=scikit-learn&logoColor=white)](https://scikit-learn.org/)
-[![Plotly](https://img.shields.io/badge/Plotly-3F4F75?logo=plotly&logoColor=white)](https://plotly.com/)
-
-An AI-powered cricket match forecaster and live scoreboard web application built with **Streamlit** and **Scikit-Learn Random Forest Regressor**. Trained on over **115,000+ real delivery points** across IPL, T20 International, and ODI matches.
+![Uppal 3D Stadium Demo](assets/stadium-demo.gif)
 
 ---
 
-## 🎥 Live 3D Voxel Stadium Demo
+## Visual Tour
 
-![3D Uppal Stadium Demo](assets/stadium-demo.gif)
+### 1. 3D Match Simulator & Live Scoreboard
+Play batting shots and bowling deliveries in real time, or project the final 1st-innings total onto the 3D stadium scoreboard using **Sequence LSTM**, **Random Forest**, or **Linear Regression**.
 
----
-
-## 🌟 Key Features & Cricket References
-
-- 🏟️ **Broadcast LED Scoreboard**: Live match tracker displaying Current Run Rate (CRR), wickets remaining, overs bowled, and striker vs non-striker scores.
-- ⚡ **Cricket Match Phases**: Dynamic situational analysis for:
-  - **Powerplay** (Mandatory field restrictions & boundary maximization)
-  - **Middle Overs** (Spin choke, strike rotation & partnership building)
-  - **Death / Slog Overs** (Yorkers vs maximums in the final assault)
-- 🎙️ **Iconic On-Air Commentary**: Dynamic match commentary in the legendary voices of **Ravi Shastri**, **Harsha Bhogle**, **Danny Morrison**, **Ian Bishop**, and **Tony Greig**.
-- 📈 **Interactive Innings Trajectory**: Interactive Plotly graph comparing the actual match pace, ML projected finish curve with death-overs surge, and format par score benchmark.
-- ⚡ **Quick Match Presets**: One-click instant setups for classic match scenarios:
-  - *Powerplay Carnage (CSK 72/0 in 5.4 ov)*
-  - *Steady Anchor (RCB 114/2 in 12.3 ov)*
-  - *Death Overs Blitz (MI 158/3 in 16.2 ov)*
-  - *Top-Order Collapse (DC 38/4 in 6.4 ov)*
-  - *World Cup Final Build-up (IND 140/2 in 26.0 ov)*
-- 🏏 **Multi-Format Support**:
-  - **IPL (Indian Premier League)** (20 Overs)
-  - **T20 International (T20I)** (20 Overs)
-  - **ODI (One Day International)** (50 Overs)
+| 3D Match Simulator | Score Projection on 3D Scoreboard |
+| :---: | :---: |
+| ![3D Match Simulator](assets/screenshots/01-simulator.jpg) | ![Predict Final Score](assets/screenshots/02-predictor.jpg) |
 
 ---
 
-## 📊 Model Performance
+### 2. Mini-Games & Global Top 10 Leaderboards
+- **Guess the Score · Beat the LSTM:** Predict the final 1st-innings total from real unseen IPL match snapshots and compete against the Sequence LSTM & global players.
+- **Act Like Umpire (LBW & Run-Out):** Judge 6 real-speed deliveries (3 LBW + 3 Run-Out) with MCC Law 36 / 30 replays, ball-tracking paths, and bail-removal freeze frames.
+- **Super Over:** 6-ball chase challenge with live 3D fielding, crowd audio, and player archetypes.
 
-| Format | Dataset Size | R² Score | ±10 Runs Accuracy | ±20 Runs Accuracy | Mean Absolute Error |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **IPL** | 76,014 deliveries | **66.29%** | **60.38%** | **82.50%** | ~11.4 runs |
-| **T20I** | 19,967 deliveries | **76.69%** | **67.59%** | **84.88%** | ~10.3 runs |
-| **ODI** | 22,656 deliveries | **88.87%** | **73.99%** | **85.79%** | ~9.8 runs |
-
-### Features Used in Prediction:
-1. `runs` — Current runs scored
-2. `wickets` — Current wickets fallen (0 to 10)
-3. `overs` — Overs completed (e.g. 14.3)
-4. `striker` — Individual runs by batsman on strike
-5. `non-striker` — Individual runs by partner
+| Guess the Score vs LSTM | Umpire: LBW Ball Tracking | Umpire: Run-Out Freeze |
+| :---: | :---: | :---: |
+| ![Guess the Score](assets/screenshots/03-guess-game.jpg) | ![LBW Replay](assets/screenshots/04-umpire-lbw.jpg) | ![Run-Out Replay](assets/screenshots/05-umpire-runout.jpg) |
 
 ---
 
-## 🚀 How to Run Locally
+### 3. SRH Dugout Vault & Orange Army Fan Stand
+Explore the 2027 squad, 2024–2026 season analytics in an interactive chart carousel, and vote for iconic Orange Army moments across eras.
+
+| SRH Dugout Vault (2024–2027) | Orange Army Fan Stand Voting |
+| :---: | :---: |
+| ![SRH Dugout Vault](assets/screenshots/06-srh-vault.jpg) | ![Orange Army Fan Stand](assets/screenshots/07-fan-stand.jpg) |
+
+---
+
+## ML Model Comparison (Unseen Match Split — 14,445 Test Rows)
+
+Trained on **781 IPL + T20I matches** (`95,981` ball-by-ball deliveries) with strict **match-level `GroupShuffleSplit`** (624 train / 157 unseen test matches, `overs >= 5.0`) and **zero-leakage** stadium over-by-over run rates.
+
+![3-Model Comparison](assets/screenshots/08-model-comparison.png)
+
+| Model | R² (%) | RMSE (Runs) | MAE (Runs) | ±10 Runs | ±20 Runs |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Sequence LSTM (20-ball + Stadium RR)** | **66.78%** | **15.48** | **11.76** | 53.13% | **82.31%** |
+| Random Forest (5 base features) | 66.12% | 15.63 | **11.64** | **53.90%** | 82.08% |
+| Linear Regression (5 base features) | 65.70% | 15.73 | 12.07 | 51.77% | 81.50% |
+
+---
+
+## Tech Stack & Project Structure
+
+- **Frontend:** React, TypeScript, Three.js, Vite (`web/`) — deployed on **Vercel**
+- **Backend & ML Inference:** FastAPI, pure-NumPy Sequence LSTM, scikit-learn, SQLite (`api/`) — deployed on **Railway**
+- **Training Pipeline:** PyTorch + scikit-learn (`train_lstm.py`, `models/`)
+
+```text
+├── api/                 # FastAPI backend, pure-NumPy LSTM inference, SQLite DB
+├── web/                 # React + TypeScript + Three.js 3D Uppal Stadium UI
+├── models/              # Exported LSTM weights (.npz), RF/LR (.joblib), venue stats
+├── scripts/             # Umpire LBW & Run-Out scenario generators
+├── tests/               # Rule engine & API verification tests
+├── assets/              # Demo GIF & feature screenshots
+├── train_lstm.py        # Match-split feature engineering & Residual LSTM training
+├── Dockerfile.api       # Backend container for Railway
+└── railway.toml         # Railway deployment config
+```
+
+---
+
+## Local Development
 
 ```bash
-# 1. Clone repository
-git clone https://github.com/gannamaneni/Cricket_score_predictor.git
-cd Cricket_score_predictor
-
-# 2. Install dependencies
+# 1. Backend (FastAPI)
 pip install -r requirements.txt
+uvicorn api.main:app --reload --port 8000
 
-# 3. Launch Streamlit Web UI
-streamlit run app.py
+# 2. Frontend (Three.js + React)
+cd web
+npm install
+npm run dev
 ```
-Open `http://localhost:8501` in your browser!
 
----
-
-## 🌐 Deployment Instructions
-
-Detailed step-by-step instructions for all cloud platforms are available in [**`DEPLOYMENT.md`**](DEPLOYMENT.md).
-
-### 1. Streamlit Community Cloud (1-Click & Free):
-1. Push your repository to GitHub.
-2. Sign in to [share.streamlit.io](https://share.streamlit.io).
-3. Select your repository `gannamanenideepak/Cricket_score_predictor`.
-4. Set Main file path to `app.py`.
-5. Click **Deploy**!
-
-### 2. Docker:
+To retrain the Sequence LSTM and baseline models:
 ```bash
-docker build -t cricket-score-predictor .
-docker run -p 8501:8501 cricket-score-predictor
+python train_lstm.py
 ```
-Or simply run:
-```bash
-docker compose up -d
-```
-
-### 3. Render / Railway:
-Pre-configured with `Procfile`:
-```
-web: streamlit run app.py --server.port=$PORT --server.address=0.0.0.0
-```
-
----
-
-## 📁 Repository Structure
-
-```
-├── app.py                      # Streamlit UI & Interactive Visuals
-├── model_engine.py             # Prediction Engine, Phase Classifier & Analytics
-├── cricket_predictor.py        # CLI Execution Script
-├── requirements.txt            # Python Dependencies
-├── DEPLOYMENT.md               # Cloud Deployment Guide
-├── Dockerfile                  # Container build instructions
-├── docker-compose.yml          # Container orchestration
-├── Procfile                    # Cloud process definition
-├── .streamlit/
-│   └── config.toml             # Custom Cricket Stadium Dark Theme
-├── models/                     # Serialized pre-trained models
-│   ├── ipl_model.joblib
-│   ├── t20_model.joblib
-│   └── odi_model.joblib
-├── ipl.csv                     # IPL Dataset (76,014 records)
-├── t20.csv                     # T20I Dataset (19,967 records)
-└── odi.csv                     # ODI Dataset (22,656 records)
-```
-
----
-
-## 🏏 Developed with Passion
-Built for cricket fans, fantasy analysts, and data science enthusiasts!
